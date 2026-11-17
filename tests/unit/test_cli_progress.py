@@ -19,6 +19,10 @@ REPORT = {
             "unchanged": 1180,
             "rejected": [],
             "unreadable": [],
+            "skipped": {},
+            "unknown": [],
+            "unhandled_record_types": {},
+            "malformed_lines": [],
         },
         "codex": {
             "root": "/home/u/.codex",
@@ -27,6 +31,10 @@ REPORT = {
             "unchanged": 312,
             "rejected": [],
             "unreadable": [],
+            "skipped": {},
+            "unknown": [],
+            "unhandled_record_types": {},
+            "malformed_lines": [],
         },
         "omp": {
             "root": "/home/u/.omp",
@@ -35,6 +43,10 @@ REPORT = {
             "unchanged": 0,
             "rejected": [],
             "unreadable": [],
+            "skipped": {},
+            "unknown": [],
+            "unhandled_record_types": {},
+            "malformed_lines": [],
         },
     },
     "store": {"bundles_changed": 24, "loaded": 24, "rejected": []},
@@ -155,6 +167,10 @@ def test_ingest_table_lists_providers_rejections_and_total():
                 "unchanged": 2,
                 "rejected": [{"bundle_id": f"s{i}", "reason": "ValueError: bad line"} for i in range(4)],
                 "unreadable": [],
+                "skipped": {"JOURNAL": 1},
+                "unknown": ["stray.jsonl"],
+                "unhandled_record_types": {"never_seen": 1},
+                "malformed_lines": [{"path": "-p/s.jsonl", "count": 2}],
             },
             "omp": {
                 "root": "/o",
@@ -163,7 +179,11 @@ def test_ingest_table_lists_providers_rejections_and_total():
                 "unchanged": 0,
                 "rejected": [],
                 "unreadable": [],
-                "skipped": "root missing",
+                "skip_reason": "root missing",
+                "skipped": {},
+                "unknown": [],
+                "unhandled_record_types": {},
+                "malformed_lines": [],
             },
         },
         "store": {
@@ -176,7 +196,10 @@ def test_ingest_table_lists_providers_rejections_and_total():
     text = render_table("ingest", data)
     lines = text.splitlines()
     assert lines[0] == "ingest: rebuild"
-    assert lines[1] == "  claude_code  5 bundles · 2 rebuilt · 2 unchanged · 4 rejected"
+    assert lines[1] == (
+        "  claude_code  5 bundles · 2 rebuilt · 2 unchanged · 4 rejected · skipped 1 · 1 unknown files"
+        " · 1 unhandled record types · 1 files with malformed lines"
+    )
     assert lines[2] == "  omp          skipped — root missing"
     assert lines[3] == "  store        2 bundles · 1 rejected · 4.1s"
     assert lines[4] == "    rejected claude_code/s9: load refused"  # the store's refusal is named first
@@ -196,6 +219,10 @@ def test_a_noop_run_has_no_empty_store_line():
                 "unchanged": 2,
                 "rejected": [],
                 "unreadable": [],
+                "skipped": {},
+                "unknown": [],
+                "unhandled_record_types": {},
+                "malformed_lines": [],
             }
         },
         "store": {"bundles_changed": 0, "loaded": 0, "rejected": []},

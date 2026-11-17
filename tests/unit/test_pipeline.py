@@ -1,5 +1,6 @@
 """pipeline.run: change detection over provider files, source_missing, rejected bundles, provider filter."""
 
+import json
 import os
 import shutil
 import sqlite3
@@ -10,7 +11,7 @@ import pytest
 from store_builders import B
 
 from botsworth import adapters, pipeline
-from botsworth.adapters import BundleRef, BundleRejected
+from botsworth.adapters import Audit, BundleRef, BundleRejected
 from botsworth.pricing import Pricer
 from botsworth.store import ingest
 
@@ -107,6 +108,9 @@ class FakeAdapter:
     def discover(self, root):
         return [BundleRef(self.provider, p.stem, p.stem, (p,)) for p in sorted(Path(root).glob("*.txt"))]
 
+    def audit(self, root):
+        return Audit({}, ())
+
     def build(self, ref, pricer):
         text = ref.files[0].read_text()
         if "reject" in text:
@@ -158,7 +162,7 @@ def test_providers_filter_and_missing_root(tmp_path, fake_codex):
     assert source_rows(tmp_path) == {"a.txt": ("codex/a", "settled")}
 
     every = pipeline.run(None, roots, db=tmp_path / "s.db")
-    assert every["providers"]["omp"]["skipped"] == "root missing"
+    assert every["providers"]["omp"]["skip_reason"] == "root missing"
     assert (every["providers"]["claude_code"]["rebuilt"], every["providers"]["codex"]["rebuilt"]) == (1, 0)
     assert every["store"]["loaded"] == 1
 
@@ -344,6 +348,9 @@ class StampedAdapter:
     def discover(self, root):
         return [BundleRef(self.provider, n, n, (Path(root) / f"{n}.jsonl",)) for n in self.order]
 
+    def audit(self, root):
+        return Audit({}, ())
+
     def build(self, ref, pricer):
         start = self.starts[ref.bundle_id]
         b = B(ref.session_id, provider=self.provider, start=start, end=start + 100)
@@ -446,3 +453,76 @@ def test_progress_names_a_skipped_provider(tmp_path):
         {"event": "provider", "provider": "omp", "root": str(tmp_path / "gone"), "skipped": "root missing"},
         {"event": "store", "bundles": 0},
     ]
+
+
+# ── ingest report: skipped / unknown / unhandled / malformed (T1152 A4) ─────────────────────────────
+
+OMP_FIXTURE = FIXTURES / "omp_kinds"
+
+
+def test_every_provider_entry_carries_the_audit_keys(tmp_path):
+    root = claude_tree(tmp_path)
+    roots = {"claude_code": root, "codex": tmp_path / "no-codex", "omp": tmp_path / "no-omp"}
+    r = pipeline.run(None, roots, db=tmp_path / "s.db")
+    for provider in ("claude_code", "codex", "omp"):
+        rep = r["providers"][provider]
+        assert (
+            rep["skipped"],
+            rep["unknown"],
+            rep["unhandled_record_types"],
+            rep["malformed_lines"],
+        ) == ({}, [], {}, [])
+    assert r["providers"]["omp"]["skip_reason"] == "root missing"
+
+
+def test_omp_skipped_and_unknown_describe_the_whole_root_including_outside_the_window(tmp_path):
+    root = tmp_path / "omp"
+    shutil.copytree(OMP_FIXTURE, root)
+    touch(root, time.time() - 30 * 86_400)
+    r = pipeline.run(["omp"], {"omp": root}, db=tmp_path / "s.db", since="1d")
+    rep = r["providers"]["omp"]
+    assert rep["outside_window"] == rep["discovered"] == 2
+    assert rep["rebuilt"] == 0
+    assert rep["skipped"] == {"NOT_TRANSCRIPT": 5, "JOURNAL": 1}
+    assert set(rep["unknown"]) == {
+        "stray.jsonl",
+        "-root/TitleOnly.jsonl",
+        "-root/LonelyDir/Kid.jsonl",
+        "-root/2026-09-24T15-17-53-972Z_main/Orphan/Orphan.jsonl",
+    }
+
+
+def test_unhandled_types_and_malformed_lines_come_from_the_bundles_rebuilt_in_this_run(tmp_path):
+    root = tmp_path / "sessions"
+    main = root / "-proj" / "s.jsonl"
+    main.parent.mkdir(parents=True)
+    main.write_text(
+        "\n".join(
+            [
+                json.dumps({"type": "session", "version": 3, "id": "S", "timestamp": "2026-01-01T00:00:00Z"}),
+                json.dumps({"type": "never_seen", "id": "x", "timestamp": "2026-01-01T00:00:01Z"}),
+                json.dumps(  # a structural counter, not a record type: not in unhandled_record_types
+                    {
+                        "type": "message",
+                        "id": "r",
+                        "timestamp": "2026-01-01T00:00:02Z",
+                        "message": {
+                            "role": "toolResult",
+                            "toolCallId": "missing",
+                            "content": [],
+                            "details": {},
+                        },
+                    }
+                ),
+                "{not json",
+            ]
+        )
+        + "\n"
+    )
+    first = pipeline.run(["omp"], {"omp": root}, db=tmp_path / "s.db")["providers"]["omp"]
+    assert first["unhandled_record_types"] == {"never_seen": 1}
+    assert first["malformed_lines"] == [{"path": "-proj/s.jsonl", "count": 1}]
+
+    again = pipeline.run(["omp"], {"omp": root}, db=tmp_path / "s.db")["providers"]["omp"]
+    assert (again["rebuilt"], again["unchanged"]) == (0, 1)
+    assert (again["unhandled_record_types"], again["malformed_lines"]) == ({}, [])

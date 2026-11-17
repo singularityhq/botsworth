@@ -43,7 +43,7 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
-from botsworth.adapters import BundleRef
+from botsworth.adapters import Audit, BundleRef
 from botsworth.adapters.codex import discover as _discover
 from botsworth.adapters.codex import tree
 from botsworth.adapters.common.taxonomy import clip
@@ -112,6 +112,9 @@ class CodexAdapter:
 
     def discover(self, root: Path) -> Iterable[BundleRef]:
         return _discover.discover(Path(root)).refs
+
+    def audit(self, root: Path) -> Audit:
+        return Audit({}, ())  # discovery has no skipped or unknown file kinds
 
     def build_with_stats(self, ref: BundleRef, pricer: Pricer) -> tuple[Bundle, Counter]:
         parses = [tree.parse_file(Path(f), relpath(Path(f)), pricer) for f in ref.files]

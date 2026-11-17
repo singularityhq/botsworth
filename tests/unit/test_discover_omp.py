@@ -56,6 +56,17 @@ def test_journal_counted_and_not_a_member():
     assert journal not in s.unknown
 
 
+def test_audit_names_skipped_kinds_and_unknown_paths():
+    audit = ADAPTER.audit(FIXTURE)
+    assert audit.skipped == {"NOT_TRANSCRIPT": 5, "JOURNAL": 1}
+    assert set(audit.unknown) == {
+        "stray.jsonl",
+        "-root/TitleOnly.jsonl",
+        "-root/LonelyDir/Kid.jsonl",
+        "-root/2026-09-24T15-17-53-972Z_main/Orphan/Orphan.jsonl",
+    }
+
+
 def test_non_transcript_kinds_are_counted_and_never_opened(monkeypatch):
     opened = []
     real = discover._probe

@@ -46,7 +46,7 @@ from collections import Counter
 from pathlib import Path
 
 from botsworth import stream
-from botsworth.adapters import BundleRef, BundleRejected
+from botsworth.adapters import Audit, BundleRef, BundleRejected
 from botsworth.adapters.claude import attribution, calls, discover, events, steps, tree
 from botsworth.adapters.claude.attribution import Transcript
 from botsworth.adapters.claude.records import ts_ms
@@ -146,6 +146,9 @@ class ClaudeAdapter:
 
     def discover(self, root: Path):
         return discover.discover(root)
+
+    def audit(self, root: Path) -> Audit:
+        return Audit({}, ())  # discovery has no skipped or unknown file kinds
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle:
         return build_bundle(ref, pricer)[0]

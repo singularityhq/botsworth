@@ -73,8 +73,15 @@ GUARANTEES:
   at the end. Any exception discards `<db>.rebuild*` and re-raises; `<db>` is
   untouched. Otherwise the run is incremental, in place.
 - Returns `{mode: "rebuild"|"incremental", window, providers: {p: {root, discovered, outside_window,
-  rebuilt, unchanged, rejected: [{bundle_id, reason}], unreadable: [{path, error}]}}, store:
-  IngestResult.to_dict(), ms: {...}}`.
+  rebuilt, unchanged, rejected: [{bundle_id, reason}], unreadable: [{path, error}], skipped,
+  unknown, unhandled_record_types, malformed_lines}}, store: IngestResult.to_dict(), ms: {...}}`.
+  `skipped` is discovery's `{kind: count}` of files it recognised and deliberately did not parse
+  (adapter `audit`; empty when discovery has no kinds), `unknown` the root-relative posix paths it could
+  not classify, `unhandled_record_types` the sum of `Bundle.unhandled` over the bundles rebuilt in this
+  run (an unchanged bundle is not re-read), and `malformed_lines` `[{path, count}]` over the same
+  bundles (path relative to the provider root). `skipped` and `unknown` describe the whole root even
+  with `--since` (discovery scans the root, not the window). A provider whose root is missing carries
+  `skip_reason: "root missing"` and empty values for the four.
 - `progress` (optional, D57) is called with one dict per step, in order after the lock is taken:
   `start {mode, store}` (`store` is the resolved `<db>`, never `<db>.rebuild`),
   `provider {provider, root, skipped}` for a provider whose root is missing,
@@ -104,6 +111,7 @@ import hashlib
 import os
 import re
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -293,12 +301,16 @@ def _run(
             "unchanged": 0,
             "rejected": [],
             "unreadable": [],
+            "skipped": {},
+            "unknown": [],
+            "unhandled_record_types": {},
+            "malformed_lines": [],
         }
         report[provider] = rep
         if root.is_dir():
             scanned.append(provider)
         else:
-            rep["skipped"] = "root missing"
+            rep["skip_reason"] = "root missing"
             _tell(progress, "provider", provider=provider, root=str(root), skipped="root missing")
 
     def unit_state(ref: BundleRef, root: Path, rep: dict) -> str:
@@ -339,14 +351,20 @@ def _run(
         """Discover all scanned providers, sort by session start, build the changed bundles one at a time."""
         nonlocal outside
         found: list[tuple[int, str, str, BundleRef]] = []
+        unhandled_of: dict[str, Counter] = {p: Counter() for p in scanned}
+        malformed_of: dict[str, Counter] = {p: Counter() for p in scanned}
         recorded: dict[str, dict[str, list[str]]] = {}  # provider -> bundle key -> recorded paths
         for provider in scanned:
             t = time.perf_counter()
             _tell(progress, "scanning", provider=provider)
             root = root_of[provider].expanduser()
-            refs = list(adapters.get(provider).discover(root))
+            adapter = adapters.get(provider)
+            refs = list(adapter.discover(root))
+            audit = adapter.audit(root)
             ms["discover"] += (time.perf_counter() - t) * 1000
             rep = report[provider]
+            rep["skipped"] = dict(audit.skipped)
+            rep["unknown"] = list(audit.unknown)
             states = {ref.bundle_id: unit_state(ref, root, rep) for ref in refs}
             kept = [ref for ref in refs if states[ref.bundle_id] == "kept"]
             n_outside = sum(st == "outside" for st in states.values())
@@ -411,11 +429,18 @@ def _run(
             rows_of[key] = new
             if bundle is not None:
                 rep["rebuilt"] += 1
+                unhandled_of[provider].update(bundle.unhandled)
+                malformed_of[provider].update(bundle.malformed)
             done += 1
             counts["rejected" if bundle is None else "rebuilt"] += 1
             _tell(progress, "bundle", done=done, total=total, **counts)
             if bundle is not None:
                 yield bundle
+        for provider in scanned:
+            report[provider]["unhandled_record_types"] = dict(sorted(unhandled_of[provider].items()))
+            report[provider]["malformed_lines"] = [
+                {"path": path, "count": count} for path, count in sorted(malformed_of[provider].items())
+            ]
         _tell(progress, "store", bundles=total)
 
     overrides = {}

@@ -146,8 +146,8 @@ def ingest_lines(data: dict[str, Any]) -> list[str]:
         )
     adapter_rejects: list[str] = []
     for provider, rep in (data.get("providers") or {}).items():
-        if rep.get("skipped"):
-            lines.append(f"  {provider:<12} skipped — {rep['skipped']}")
+        if "skip_reason" in rep:
+            lines.append(f"  {provider:<12} skipped — {rep['skip_reason']}")
             continue
         parts = [
             _bundles(rep.get("discovered", 0)),
@@ -160,6 +160,14 @@ def ingest_lines(data: dict[str, Any]) -> list[str]:
             parts.append(f"{len(rep['rejected'])} rejected")
         if rep["unreadable"]:
             parts.append(f"{_num(len(rep['unreadable']))} files skipped")
+        if rep["skipped"]:
+            parts.append(f"skipped {_num(sum(rep['skipped'].values()))}")
+        if rep["unknown"]:
+            parts.append(f"{_num(len(rep['unknown']))} unknown files")
+        if rep["unhandled_record_types"]:
+            parts.append(f"{_num(len(rep['unhandled_record_types']))} unhandled record types")
+        if rep["malformed_lines"]:
+            parts.append(f"{_num(len(rep['malformed_lines']))} files with malformed lines")
         lines.append(f"  {provider:<12} " + " · ".join(parts))
         adapter_rejects += [f"{provider}/{r['bundle_id']}: {r['reason']}" for r in rep["rejected"]]
     store = data.get("store") or {}

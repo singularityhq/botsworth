@@ -2,8 +2,11 @@
 
 GUARANTEES:
 - `Adapter` is the protocol every provider adapter implements: `provider`,
-  `discover(root)` -> `BundleRef`s, `build(ref, pricer)` -> `Bundle` (pure:
-  files in, canonical records out).
+  `discover(root)` -> `BundleRef`s, `audit(root)` -> `Audit`, `build(ref, pricer)` -> `Bundle` (pure:
+  files in, canonical records out). `audit(root)` is discovery's own account of the files it saw and did
+  not parse: `skipped` (kind name -> count) and `unknown` (root-relative posix paths discovery could not
+  classify). It scans the whole root, independent of any ingest window. An adapter whose discovery has no
+  file kinds returns `Audit({}, ())`.
 - `get(provider)` returns the adapter object `ADAPTER` from
   `botsworth.adapters.<package>.adapter` (`PACKAGES` maps provider -> package).
 - `session_start_ms(ref)` is the first top-level `timestamp` (ISO string or epoch ms) among the first
@@ -43,6 +46,14 @@ class BundleRef:
     files: tuple[Path, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Audit:
+    """What discovery saw but did not parse (see the CONTRACT)."""
+
+    skipped: dict[str, int]
+    unknown: tuple[str, ...]
+
+
 PEEK_LINES = 200
 
 
@@ -80,6 +91,8 @@ class Adapter(Protocol):
     provider: str
 
     def discover(self, root: Path) -> Iterable[BundleRef]: ...
+
+    def audit(self, root: Path) -> Audit: ...
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle: ...
 

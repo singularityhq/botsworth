@@ -42,6 +42,11 @@ GUARANTEES:
   span; turns carry their file's segments clipped to the turn. start/end =
   first/last segment bound. No cross-file union.
 - Each source file's `ts_list` = the sorted timestamps of its records (DM-40).
+- `audit(root)` = `discover.scan`: `skipped` = kind name -> count (NOT_TRANSCRIPT, JOURNAL),
+  `unknown` = root-relative posix paths discovery could not classify (T1152 design A2).
+- `build` fills `Bundle.unhandled` (record type -> count, only types outside HANDLED and IGNORED; the
+  structural counters `toolResult_without_call` / `async_result_unmatched` stay in `stats`), and
+  `Bundle.malformed` (root-relative path -> unparsable line count) for the ingest report (T1152 A4).
 - A slash `skill_invocation` carries `step_id` = the first step of the turn it
   opens, null when that turn has no step (DM-30).
 - Events per `events` module; every record carries a `src://` pointer (`h` on
@@ -57,8 +62,8 @@ EXPECTS: `ref.files[0]` is the main transcript at `<root>/<dir>/<name>.jsonl`;
   every member is a transcript discovery classified (MAIN, CHILD or
   CHILD_LEGACY; T1152 design A2) — journals, artifacts and `unknown` files are
   never members.
-FAILURE BEHAVIOR: malformed / partial lines counted on the bundle; unknown
-  record types counted in `stats` (never fatal); a member file without a
+FAILURE BEHAVIOR: malformed / partial lines counted on the bundle (`n_malformed`, `malformed`); unknown
+  record types counted in `stats` and `Bundle.unhandled` (never fatal); a member file without a
   session header, or a repeated header with a different `id` -> ValueError.
 DOES NOT: price (omp cost is reported; the pricer is unused); cross-bundle
   ownership or `duplicate_of`; rollups; storage.
@@ -82,7 +87,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from botsworth import pointer
-from botsworth.adapters import BundleRef
+from botsworth.adapters import Audit, BundleRef
 from botsworth.adapters.common.commands import command_key, command_norm, count_tests
 from botsworth.adapters.common.taxonomy import effect_of
 from botsworth.adapters.omp import discover as _discover
@@ -609,6 +614,8 @@ def build_with_stats(ref: BundleRef) -> tuple[Bundle, Counter]:
     facts = {p: parse(lines[p], p) for p in ref.files}
     ctx = _Ctx(sid=ref.session_id, project=facts[top].header.get("cwd"), root=root)
     bundle = Bundle(provider=PROVIDER, bundle_id=ref.bundle_id, session_id=ref.session_id)
+    unhandled: Counter = Counter()
+    malformed: dict[str, int] = {}
     nodes = link_files(top, facts)
     files: list[tuple[FileNode, _File]] = []
     for n in nodes:
@@ -620,8 +627,14 @@ def build_with_stats(ref: BundleRef) -> tuple[Bundle, Counter]:
         files.append((n, f))
         bundle.source_files.append(_source_file(n.path, fl))
         bundle.n_malformed += fl.n_malformed
+        if fl.n_malformed:
+            malformed[rel] = fl.n_malformed
         bundle.n_partial += fl.n_partial
-        ctx.stats.update({f"unhandled:{k}": v for k, v in fp.unhandled.items()})
+        unhandled.update(fp.unhandled)
+        for k, v in fp.unhandled.items():
+            ctx.stats[f"unhandled:{k}"] += v
+        for k, v in fp.structural.items():
+            ctx.stats[f"unhandled:{k}"] += v
         ctx.stats[f"link:{n.basis or 'main'}"] += 1
     for _, f in files:
         _Walk(ctx, f).run()
@@ -640,6 +653,7 @@ def build_with_stats(ref: BundleRef) -> tuple[Bundle, Counter]:
         op.seq = seq[op.parent]
         seq[op.parent] += 1
     bundle.ops, bundle.steps, bundle.events = ctx.ops, ctx.steps, ctx.events
+    bundle.unhandled, bundle.malformed = dict(unhandled), malformed
     return bundle, ctx.stats
 
 
@@ -648,6 +662,12 @@ class OmpAdapter:
 
     def discover(self, root: Path):
         return _discover.discover(root)
+
+    def audit(self, root: Path) -> Audit:
+        scan = _discover.scan(root)
+        skipped = {kind.value: n for kind, n in scan.skipped.items()}
+        unknown = tuple(p.relative_to(root).as_posix() for p in scan.unknown)
+        return Audit(skipped, unknown)
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle:
         return build_with_stats(ref)[0]

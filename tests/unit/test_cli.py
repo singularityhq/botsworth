@@ -322,6 +322,25 @@ def test_gate_ingest_then_read(tmp_path, capsys, monkeypatch):
     assert sorted(p.name for p in (tmp_path / "data").iterdir() if not p.name.startswith("s.sqlite")) == []
 
 
+def test_ingest_warns_about_unknown_files_and_unparseable_records(tmp_path, capsys, monkeypatch):
+    root = tmp_path / "omp"
+    shutil.copytree(Path(__file__).parents[1] / "fixtures" / "omp_kinds", root)
+    main = root / "-root" / "2026-09-24T15-17-53-972Z_main.jsonl"
+    with main.open("a") as f:
+        f.write('{"type":"never_seen","id":"x"}\n{not json\n')
+    monkeypatch.setitem(pointer.DEFAULT_ROOTS, "omp", root)
+    code, out, err = real(capsys, "--db", str(tmp_path / "s.sqlite"), "ingest", "--provider", "omp")
+    assert code == 0
+    rep = json.loads(out)["providers"]["omp"]
+    assert rep["skipped"] == {"NOT_TRANSCRIPT": 5, "JOURNAL": 1}
+    assert "stray.jsonl" in rep["unknown"]
+    assert rep["unhandled_record_types"] == {"never_seen": 1}
+    assert rep["malformed_lines"] == [{"path": "-root/2026-09-24T15-17-53-972Z_main.jsonl", "count": 1}]
+    assert "warning: unknown file stray.jsonl\n" in err
+    assert "warning: unhandled record type never_seen x1\n" in err
+    assert "warning: malformed lines in -root/2026-09-24T15-17-53-972Z_main.jsonl x1\n" in err
+
+
 def test_ingest_runs_the_pipeline(tmp_path, capsys, monkeypatch):
     from botsworth import pipeline
     from botsworth.cli.progress import IngestProgress

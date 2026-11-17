@@ -391,3 +391,5 @@ class Bundle:
     n_malformed: int = 0
     n_partial: int = 0
     dropped_fields: dict[str, int] = field(default_factory=dict)
+    unhandled: dict[str, int] = field(default_factory=dict)  # record type -> count (T1152 ingest report)
+    malformed: dict[str, int] = field(default_factory=dict)  # provider-root-relative path -> bad-line count

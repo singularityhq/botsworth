@@ -23,7 +23,9 @@ GUARANTEES:
   (`pipeline.StoredSinceInvalid`) and no `--since` exits 2 with two stderr lines naming the stored value and
   `Run: botsworth ingest --since all`.
 - `ingest` prints `warning: skipped <path> (<error>)` on stderr for each file in the report's
-  `unreadable` list; the exit code stays 0 (CLI-12).
+  `unreadable` list; `warning: unknown file <path>` for each `unknown` path, `warning: unhandled record
+  type <type> x<count>` for each `unhandled_record_types` entry and `warning: malformed lines in <path>
+  x<count>` for each `malformed_lines` entry. The exit code stays 0 (CLI-12).
 - `ingest` draws its run on stderr when stderr is a terminal (D57): one line rewritten in place
   (`scanning`, then `N/M bundles · N rebuilt · N unchanged`), cleared before the run ends, then the
   `--table` summary. `--table` prints that summary on stdout instead of the report and suppresses the
@@ -522,6 +524,12 @@ def run(args: argparse.Namespace, api: Any, db: Any) -> Any:
         for rep in data["providers"].values():
             for u in rep["unreadable"]:  # CLI-12: the unit was skipped; the run itself succeeded
                 print(f"warning: skipped {u['path']} ({u['error']})", file=sys.stderr)
+            for path in rep["unknown"]:  # CLI-12: a file discovery could not classify
+                print(f"warning: unknown file {path}", file=sys.stderr)
+            for kind, count in rep["unhandled_record_types"].items():
+                print(f"warning: unhandled record type {kind} x{count}", file=sys.stderr)
+            for m in rep["malformed_lines"]:
+                print(f"warning: malformed lines in {m['path']} x{m['count']}", file=sys.stderr)
         return data
     raise AssertionError(f"unhandled subcommand {c}")
 

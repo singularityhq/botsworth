@@ -786,3 +786,25 @@ cut the same way, with no Codex-specific handling. Ownership of a copied session
 is decided among the units in the store: when the owner was never loaded (it is outside the window), the copy
 in the window owns the cost; an owner already stored stays the owner after it ages out; `--since all` (or a
 rebuild without a window) loads both and gives the usual result.
+
+## D60 — An unclassifiable or unhandled log file is reported, never guessed (owner, 2026-11-17)
+Owner decision for the omp ingest fix (T1152): "there must be no unknown files unless you can provide me a
+justification - anything unparseable log and report and investigate". Before the fix, discovery treated every
+`*.jsonl` below a session dir as a transcript, so a `changes.jsonl` journal made the parser refuse the whole
+session; 252 sessions were lost. The fix classifies each file once (T1152 design A2), and what it cannot place is
+reported rather than dropped:
+- `providers.<provider>.skipped` counts the kinds discovery recognised and deliberately did not parse
+  (`NOT_TRANSCRIPT`, `JOURNAL`); `providers.<provider>.unknown` names every path discovery could not classify.
+  The counts come from discovery, which scans the whole root on every run, so they describe the root, not the
+  window or the bundles rebuilt.
+- `unhandled_record_types` and `malformed_lines` cover the bundles rebuilt in this run (an unchanged bundle is not
+  read), because a record type is only visible once the file is parsed. The adapter's handled and ignored sets are
+  closed; a type outside them is counted and warned on stderr (`warning: unhandled record type <type> x<count>`),
+  never mapped onto a nearby meaning. Structural anomalies that are not record types
+  (`toolResult_without_call`, `async_result_unmatched`) stay adapter stats and do not enter the report.
+- A file discovery cannot classify is never opened, never fatal and never counted as ingested; the run exits 0 and
+  the CLI warns (`warning: unknown file <path>`). Investigating one means reading its first records by hand and
+  adding a classification rule with evidence.
+Rejected: silently skipping a file discovery cannot place (the pre-T1152 behaviour, which hid the journals); guessing
+a kind from a filename or a record shape (a wrong parse poisons cost, turns and ownership, and the guess is
+invisible in the report).

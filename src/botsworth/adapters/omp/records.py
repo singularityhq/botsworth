@@ -13,8 +13,12 @@ GUARANTEES:
   `tool_execution_start` time and paired `toolResult` (paired by id only),
   async jobs matched to the launching call (`details.async.jobId`, task
   `progress[].id`), task child ids from `results[].id`/`progress[].id` with
-  every task call that lists them, and `unhandled`: the count of record types
-  outside `HANDLED` and `IGNORED`.
+  every task call that lists them, `unhandled`: the count of record types
+  outside `HANDLED` and `IGNORED`, and `structural`: the anomaly counters for a
+  tool result whose call is not in the file (`toolResult_without_call`) and an
+  `async-result` job with no launching call (`async_result_unmatched`). A
+  structural counter is not a record type; only `unhandled` feeds the ingest
+  report's `unhandled_record_types`.
 - The record-type set is closed (T1152 design A3): `HANDLED` is modelled,
   `IGNORED` names each type dropped on purpose with its reason and is neither
   modelled nor counted, and any other type is counted in `unhandled` (never
@@ -167,7 +171,8 @@ class FileFacts:
     first_line_ms: int | None  # D23: the first timestamp in file order
     tools: dict[str, ToolFacts]
     task_children: dict[str, set[str]]  # child id (file stem) -> the task toolCallIds listing it
-    unhandled: Counter
+    unhandled: Counter  # record types outside HANDLED and IGNORED
+    structural: Counter  # toolResult_without_call, async_result_unmatched
 
 
 def parse(fl: FileLines, path: Path) -> FileFacts:
@@ -180,6 +185,7 @@ def parse(fl: FileLines, path: Path) -> FileFacts:
     task_children: dict[str, set[str]] = {}
     job_tool: dict[str, str] = {}
     unhandled: Counter = Counter()
+    structural: Counter = Counter()
     for ln, r in fl.records:
         t = r.get("type")
         ts = iso_ms(r.get("timestamp"))
@@ -205,7 +211,7 @@ def parse(fl: FileLines, path: Path) -> FileFacts:
                         args = c.get("arguments") if isinstance(c.get("arguments"), dict) else {}
                         tools[c["id"]] = ToolFacts(c["id"], c.get("name"), args, ln, issued)
             elif m.get("role") == "toolResult":
-                _result(m, ln, ts, tools, starts, task_children, job_tool, unhandled)
+                _result(m, ln, ts, tools, starts, task_children, job_tool, structural)
         elif t == "custom" and r.get("customType") == "tool_execution_start":
             d = r.get("data") or {}  # FALLBACK-OK: extract-omp gated rules
             starts[d.get("toolCallId")] = iso_ms(d.get("startedAt")) or ts
@@ -213,21 +219,23 @@ def parse(fl: FileLines, path: Path) -> FileFacts:
             for job in (r.get("details") or {}).get("jobs") or []:  # FALLBACK-OK: extract-omp
                 tc = tools.get(job_tool.get(job.get("jobId"), ""))
                 if tc is None:
-                    unhandled["async_result_unmatched"] += 1
+                    structural["async_result_unmatched"] += 1
                 else:
                     tc.jobs.append(as_int(job.get("durationMs")))
         elif t not in HANDLED and t not in IGNORED:
             unhandled[str(t)] += 1
     if header is None:
         raise ValueError(f"no session header: {path}")
-    return FileFacts(header, header_line, title, first, last, first_line, tools, task_children, unhandled)
+    return FileFacts(
+        header, header_line, title, first, last, first_line, tools, task_children, unhandled, structural
+    )
 
 
-def _result(m, ln, ts, tools, starts, task_children, job_tool, unhandled) -> None:
+def _result(m, ln, ts, tools, starts, task_children, job_tool, structural) -> None:
     cid = m.get("toolCallId")
     tc = tools.get(cid)
     if tc is None:
-        unhandled["toolResult_without_call"] += 1
+        structural["toolResult_without_call"] += 1
         return
     tc.start_ms = starts.pop(cid, None)
     tc.end_ms, tc.result, tc.result_line = ts, m, ln
