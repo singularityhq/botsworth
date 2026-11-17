@@ -127,9 +127,12 @@ def record_key(rec: dict[str, Any]) -> str:
     """The closed-set key of one record: its `type`, or `type/payload.type` where the payload type decides."""
     kind = rec.get("type")
     if kind in ("event_msg", "response_item"):
+        # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key,
+        # never a guess
         p = rec.get("payload")
         sub = p.get("type") if isinstance(p, dict) else None
         return f"{kind}/{sub if isinstance(sub, str) else '(no type)'}"
+    # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key, never a guess
     return kind if isinstance(kind, str) else "(no type)"
 
 

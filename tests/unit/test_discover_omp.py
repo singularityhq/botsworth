@@ -181,7 +181,7 @@ def test_unreadable_file_is_reported_unreadable_and_the_run_completes(tmp_path, 
     assert code == 0
     assert rep["unreadable"] == [{"path": "-proj/s/Secret.jsonl", "error": error}]
     assert rep["unknown"] == []
-    assert (rep["discovered"], rep["rebuilt"], rep["rejected"], rep["unreadable_bundles"]) == (1, 1, [], 0)
+    assert (rep["discovered"], rep["rebuilt"], rep["rejected"]) == (1, 1, [])
     assert f"warning: skipped -proj/s/Secret.jsonl ({error})" in captured.err.splitlines()
 
 

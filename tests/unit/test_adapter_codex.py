@@ -6,6 +6,7 @@ import pytest
 from botsworth import pointer, stream
 from botsworth.adapters import BundleRejected, get
 from botsworth.adapters.codex import discover as codex_discover
+from botsworth.adapters.codex import records as codex_records
 from botsworth.adapters.common import taxonomy
 from botsworth.pricing import Pricer
 
@@ -677,6 +678,19 @@ def test_handled_and_ignored_record_types_are_not_unhandled(tmp_path, pricer):
     assert one(tmp_path, pricer, lines).unhandled == {}
 
 
+def test_every_handled_and_ignored_key_is_closed_and_the_sets_are_disjoint():
+    assert not set(codex_records.HANDLED) & set(codex_records.IGNORED), "a key in both sets hides a decision"
+    keys = codex_records.HANDLED | set(codex_records.IGNORED)
+    # `record_key` appends the payload type to an envelope, so the bare `event_msg`/`response_item`
+    # keys name the parser's two dispatch prefixes, not record keys; a payload-less envelope is
+    # unhandled on purpose (it has no payload type the closed set can place).
+    prefixes = {"event_msg", "response_item"}
+    for key in sorted(keys - prefixes):
+        kind, _, sub = key.partition("/")
+        rec = {"type": kind, "payload": {"type": sub}} if sub else {"type": key}
+        assert codex_records.unhandled_key(rec) is None, key
+
+
 def test_types_outside_the_sets_are_counted_and_unpaired_output_is_structural(tmp_path, pricer):
     write(
         tmp_path,
@@ -731,3 +745,27 @@ def test_audit_count_skipped_kinds_and_names_an_unknown_file(tmp_path):
         "SESSION_INDEX": 1,
     }
     assert audit.unknown == ("sessions/2026/01/01/notes.txt",)
+
+
+def test_unparseable_rollout_first_line_not_json_is_counted(tmp_path):
+    d = tmp_path / "sessions" / "2026" / "01" / "01"
+    d.mkdir(parents=True)
+    (d / "rollout-broken.jsonl").write_text("{not json\n")
+    assert ADAPTER.audit(tmp_path).skipped == {"UNPARSEABLE_ROLLOUT": 1}
+
+
+def test_shadowed_rollout_same_thread_id_in_two_files_is_counted(tmp_path):
+    write(tmp_path, SID, [meta(SID)])
+    (tmp_path / "archived_sessions").mkdir()
+    (tmp_path / "archived_sessions" / "rollout-copy.jsonl").write_text(meta(SID) + "\n")
+    audit = ADAPTER.audit(tmp_path)
+    assert audit.skipped == {"SHADOWED_ROLLOUT": 1}
+    assert [r.bundle_id for r in ADAPTER.discover(tmp_path)] == [SID]
+
+
+def test_session_index_is_counted_and_is_not_a_bundle_file(tmp_path):
+    write(tmp_path, SID, [meta(SID)])
+    (tmp_path / "session_index.jsonl").write_text("")
+    audit = ADAPTER.audit(tmp_path)
+    assert audit.skipped == {"SESSION_INDEX": 1}
+    assert audit.unknown == ()

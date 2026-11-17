@@ -6,8 +6,8 @@ GUARANTEES:
   (counted, never opened); a path below `<proj>/<sid>/tool-results/` -> TOOL_RESULT_SPILL
   (counted, D39); a path below `<proj>/<sid>/workflows/` or `<proj>/<sid>/subagents/workflows/`
   -> WORKFLOW_SIDECAR (counted); a file directly in `<proj>/<sid>/subagents/` -> AGENT_META
-  (`agent-<id>.meta.json`, read as a bundle file's meta), SUBAGENT (`agent-<id>.jsonl`, a
-  bundle file), FORKED_SKILL_SIDECAR (`agent-<id>.forked-skill*.json`, counted), else UNKNOWN;
+  (`agent-<id>.meta.json`), SUBAGENT (`agent-<id>.jsonl`, a bundle file), FORKED_SKILL_SIDECAR
+  (`agent-<id>.forked-skill*.json`, counted), else UNKNOWN;
   a file directly in `<proj>/<sid>/` (three parts) -> TITLE_SIDECAR (`custom-title.json`,
   counted), CCR_TIP (`ccr-tip.json`, counted), CLASSIFIER_LOG (`auto-mode-classifier-error.txt`,
   counted), else UNKNOWN; a file directly in `<proj>/` (two parts) -> MAIN (`<sid>.jsonl`),
@@ -15,7 +15,9 @@ GUARANTEES:
   path -> UNKNOWN. A kind no rule places is UNKNOWN and is never opened.
 - `scan(root).skipped` counts the kinds discovery recognised and deliberately did not parse;
   `scan(root).unknown` names every UNKNOWN path. MAIN, SUBAGENT and AGENT_META are not skipped:
-  they are the bundle's files and its meta sidecars.
+  they are the bundle's files and its meta sidecars. An AGENT_META with no `agent-<id>.jsonl`
+  beside it (nothing reads it, and `build` is never handed its folder) is counted
+  ORPHAN_AGENT_META; one with a sibling stays uncounted, since it is that transcript's meta.
 - `Scan.refs` yields one `BundleRef` per session, ordered by (project folder, session id):
   `bundle_id = session_id` = the main transcript stem `<sid>.jsonl`, or the name of a `<sid>`
   directory that holds `subagents/agent-*.jsonl` (subagents-only sessions). `files` = the main
@@ -49,6 +51,7 @@ class FileKind(StrEnum):
     MAIN = "MAIN"
     SUBAGENT = "SUBAGENT"
     AGENT_META = "AGENT_META"
+    ORPHAN_AGENT_META = "ORPHAN_AGENT_META"
     ARCHIVED_TRANSCRIPT = "ARCHIVED_TRANSCRIPT"
     TOOL_RESULT_SPILL = "TOOL_RESULT_SPILL"
     TITLE_SIDECAR = "TITLE_SIDECAR"
@@ -95,6 +98,7 @@ def _classify(parts: tuple[str, ...]) -> FileKind:
             return FileKind.FORKED_SKILL_SIDECAR
         return FileKind.UNKNOWN
     if len(parts) == 3:
+        # FALLBACK-OK: decisions.md D60 — an unlisted three-part file is UNKNOWN, reported, never opened
         return SIDECAR_NAMES.get(name, FileKind.UNKNOWN)
     if len(parts) == 2:
         if name.endswith(".jsonl"):
@@ -110,6 +114,7 @@ def scan(root: Path) -> Scan:
     out = Scan()
     mains: dict[tuple[str, str], Path] = {}
     agents: dict[tuple[str, str], list[Path]] = {}
+    metas: list[Path] = []
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
         parts = path.relative_to(root).parts
         kind = _classify(parts)
@@ -118,13 +123,19 @@ def scan(root: Path) -> Scan:
         elif kind is FileKind.SUBAGENT:
             agents.setdefault((parts[0], parts[1]), []).append(path)
         elif kind is FileKind.AGENT_META:
-            continue  # a bundle file, read by `build` beside its agent transcript
+            metas.append(path)
         elif kind is FileKind.UNKNOWN:
             out.unknown.append(path)
         else:
             out.skipped[kind] += 1
+    transcripts = {p for files in agents.values() for p in files}
+    for meta in metas:
+        if meta.with_name(meta.name.removesuffix(".meta.json") + ".jsonl") in transcripts:
+            continue  # a bundle file's meta, read by `build` beside its agent transcript
+        out.skipped[FileKind.ORPHAN_AGENT_META] += 1
     for key in sorted(set(mains) | set(agents)):
         sid = key[1]
+        # FALLBACK-OK: CONTRACT — a session may hold only its main transcript, with no agent files
         files = ([mains[key]] if key in mains else []) + sorted(agents.get(key, ()))
         out.refs.append(BundleRef(PROVIDER, sid, sid, tuple(files)))
     return out

@@ -137,10 +137,15 @@ def record_key(rec: dict[str, Any]) -> str:
     """The closed-set key of one record: its `type`, or `type/subtype` where the subtype decides."""
     kind = rec.get("type")
     if kind == "system":
+        # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key,
+        # never a guess
         return f"system/{rec.get('subtype')}"
     if kind == "attachment":
         att = rec.get("attachment")
+        # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key,
+        # never a guess
         return f"attachment/{att.get('type') if isinstance(att, dict) else None}"
+    # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key, never a guess
     return kind if isinstance(kind, str) else "(no type)"
 
 

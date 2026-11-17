@@ -26,7 +26,8 @@ GUARANTEES:
   the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
   `skipped` = kind name -> count for every file kind discovery recognised and deliberately did not
   parse (`ARCHIVED_TRANSCRIPT`, `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`,
-  `FORKED_SKILL_SIDECAR`, `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`); `unknown` =
+  `FORKED_SKILL_SIDECAR`, `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`,
+  `ORPHAN_AGENT_META`: an agent meta whose transcript file is gone); `unknown` =
   root-relative posix paths no kind placed (T1152 A4). `unreadable` is empty: this discovery opens no
   file (a kind comes from the path), so a transcript it cannot open fails its build instead (pipeline).
 - `build` fills `Bundle.unhandled` (record key -> count, only keys outside `records.HANDLED`

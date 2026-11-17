@@ -820,6 +820,7 @@ counts the kinds it does not parse:
 | `MAIN` | `<proj>/<sid>.jsonl` | parsed: the session's main transcript |
 | `SUBAGENT` | `<proj>/<sid>/subagents/agent-*.jsonl` | parsed: an agent transcript of the bundle |
 | `AGENT_META` | `<proj>/<sid>/subagents/agent-*.meta.json` | parsed by `build` (spawn depth, fork flag), not a transcript |
+| `ORPHAN_AGENT_META` | `<proj>/<sid>/subagents/agent-*.meta.json` with no plain `agent-*.jsonl` beside it (none at all, or only an unparsed `.jsonl.gz`) | nothing reads it (`build` is handed transcripts, never the meta's folder), so the count is its only record: 25 files inside the 2026-11-17 window, and 3147 on the root where the gzip archives also leave the meta unread; a meta with its transcript beside it is that transcript's meta and is not counted |
 | `ARCHIVED_TRANSCRIPT` | any `*.jsonl.gz` (main or agent) | **gap, not a decision**: a gzip copy of a whole transcript, and no plain sibling exists on the real root (4253 files). A session whose only copy is compressed is missing from the store; parsing it is a later change |
 | `TOOL_RESULT_SPILL` | `<proj>/<sid>/tool-results/**` | spilled tool output text (`txt`, `pdf`, `jpg`, `json`): D39, the store holds no tool output; tool time and exit code come from `toolUseResult` in the transcript |
 | `TITLE_SIDECAR` | `<proj>/<sid>/custom-title.json` | duplicates the transcript's last `custom-title` record (185 of 185 files); the title comes from that record |

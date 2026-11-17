@@ -11,6 +11,7 @@ import pytest
 
 from botsworth import pointer, stream
 from botsworth.adapters import BundleRejected, get
+from botsworth.adapters.claude import records
 from botsworth.adapters.claude.adapter import build_bundle, run
 from botsworth.adapters.claude.discover import discover
 from botsworth.model import Bundle, Op
@@ -271,8 +272,8 @@ def write(path: Path, rows) -> Path:
 
 def build(tmp_path, rows, agents=(), sid="s1", folder="-repo") -> Bundle:
     main = write(tmp_path / folder / f"{sid}.jsonl", rows)
-    for aid, records, meta in agents:
-        p = write(main.with_suffix("") / "subagents" / f"agent-{aid}.jsonl", records)
+    for aid, lines, meta in agents:
+        p = write(main.with_suffix("") / "subagents" / f"agent-{aid}.jsonl", lines)
         p.with_suffix(".meta.json").write_text(json.dumps(meta))
     prices = tmp_path / "prices.json"
     prices.write_text(json.dumps(RATES))
@@ -715,6 +716,29 @@ def test_a_type_and_a_subtype_outside_the_sets_are_counted(tmp_path):
     }
 
 
+def key_record(key: str) -> dict:
+    """The minimal record `records.record_key` maps back to `key`."""
+    kind, _, sub = key.partition("/")
+    if kind == "system":
+        return {"type": "system", "subtype": sub}
+    if kind == "attachment":
+        return {"type": "attachment", "attachment": {"type": sub}}
+    return {"type": kind}
+
+
+def test_every_handled_and_ignored_key_is_closed_and_the_sets_are_disjoint():
+    assert not set(records.HANDLED) & set(records.IGNORED), "a key in both sets hides a decision"
+    for key in sorted(records.HANDLED | set(records.IGNORED)):
+        assert records.unhandled_key(key_record(key)) is None, key
+
+
+def test_an_unhandled_type_in_a_copied_line_is_counted_once(tmp_path):
+    copied = {"type": "never_seen", "uuid": "dup", "timestamp": stamp(2)}
+    agents = [("a", [assistant("r1", 3), copied], {"spawnDepth": 1})]
+    b = build(tmp_path, [user("u"), copied], agents=agents)
+    assert b.unhandled == {"never_seen": 1}
+
+
 def test_malformed_lines_are_named_by_root_relative_path(tmp_path):
     text = json.dumps(user("u")) + "\n{not json\n" + json.dumps(assistant("r1", 1)) + "\n"
     b = raw_build(tmp_path, text)
@@ -731,6 +755,8 @@ def test_audit_counts_every_sidecar_kind_and_names_an_unknown_file(tmp_path):
         "-proj/.session-aliases": "project sidecar",
         "-proj/s1/subagents/agent-a.jsonl": "subagent",
         "-proj/s1/subagents/agent-a.meta.json": "agent meta",
+        "-proj/s1/subagents/agent-b.meta.json": "orphan meta: its transcript is the gzip beside it",
+        "-proj/s1/subagents/agent-gone.meta.json": "orphan meta: no transcript beside it",
         "-proj/s1/subagents/agent-a.forked-skill.json": "forked skill",
         "-proj/s1/subagents/agent-a.forked-skill.marker.json": "forked skill",
         "-proj/s1/subagents/agent-b.jsonl.gz": "archived subagent",
@@ -759,6 +785,7 @@ def test_audit_counts_every_sidecar_kind_and_names_an_unknown_file(tmp_path):
         "WORKFLOW_SIDECAR": 3,
         "FORKED_SKILL_SIDECAR": 2,
         "PROJECT_SIDECAR": 2,
+        "ORPHAN_AGENT_META": 2,
     }
     assert audit.unknown == ("-proj/s1/notes.json", "stray.txt")
     (ref,) = list(discover(root))
