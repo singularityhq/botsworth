@@ -4,8 +4,10 @@ GUARANTEES:
 - `Adapter` is the protocol every provider adapter implements: `provider`,
   `scan(root)` -> `Scan`, `discover(root)` -> `BundleRef`s, `audit(root)` -> `Audit`, `build(ref, pricer)` ->
   `Bundle` (pure: files in, canonical records out). `scan(root)` is discovery's one pass over the root:
-  `refs` are the bundles it found and `audit` is its own account of the files it saw and did not parse —
-  `skipped` (kind name -> count) and `unknown` (root-relative posix paths discovery could not classify).
+  `refs` are the bundles it found and `audit` is its own account of the files it saw and did not parse:
+  `skipped` (kind name -> count), `unknown` (root-relative posix paths discovery could not classify), and
+  `unreadable` (`{path, error}` of each file discovery could not open: `path` root-relative posix, `error`
+  the exception class and message; such a file is no bundle member, so no unit is skipped for it).
   It scans the whole root, independent of any ingest window. An adapter whose discovery has no file kinds
   returns an empty `Audit`.
 - `discover(root)` is `scan(root).refs` and `audit(root)` is `scan(root).audit`: both are thin wrappers, so
@@ -56,6 +58,7 @@ class Audit:
 
     skipped: dict[str, int]
     unknown: tuple[str, ...]
+    unreadable: tuple[dict[str, str], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,12 +69,18 @@ class Scan:
     audit: Audit
 
 
-def audit_of(root: Path, skipped: Mapping[str, int], unknown: Iterable[Path]) -> Audit:
-    """The `Audit` of a provider's own `scan`: kind name -> count, and root-relative posix unknown paths."""
+def audit_of(
+    root: Path,
+    skipped: Mapping[str, int],
+    unknown: Iterable[Path],
+    unreadable: Iterable[tuple[Path, str]],
+) -> Audit:
+    """The `Audit` of a provider's own `scan` (see the CONTRACT); `unreadable` is (path, error) pairs."""
     root = Path(root)
     return Audit(
         {str(kind): count for kind, count in skipped.items()},
         tuple(path.relative_to(root).as_posix() for path in unknown),
+        tuple({"path": path.relative_to(root).as_posix(), "error": error} for path, error in unreadable),
     )
 
 

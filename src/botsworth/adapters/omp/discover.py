@@ -8,21 +8,25 @@ GUARANTEES:
   CHILD below a session dir when the header has `parentSession`, else
   CHILD_LEGACY; `.jsonl` with no such header, named `changes.jsonl` directly in
   a session dir, record 0 `type` in {call, change, commit} -> JOURNAL (counted);
-  any other `.jsonl` -> UNKNOWN. A header-bearing `.jsonl` at neither position,
-  and a CHILD/CHILD_LEGACY whose layout owner `<dir>.jsonl` is not a member of
+  a `.jsonl` whose `open` raises `OSError` (for example permission denied)
+  -> UNREADABLE, named with its error; any other `.jsonl` -> UNKNOWN. A header-bearing `.jsonl` at
+  neither position, and a CHILD/CHILD_LEGACY whose layout owner `<dir>.jsonl` is not a member of
   its bundle, are UNKNOWN.
 - One `BundleRef` per MAIN: `bundle_id` = `session_id` = the header `id`;
   `files` = MAIN first, then every CHILD/CHILD_LEGACY reached through layout
   owners (`<dir>/<child>.jsonl` is owned by `<dir>.jsonl`) sorted by path.
-  JOURNAL, NOT_TRANSCRIPT and UNKNOWN files are not members.
+  JOURNAL, NOT_TRANSCRIPT, UNREADABLE and UNKNOWN files are not members: an unreadable file's
+  header cannot be read, so whether it is a child, a journal or an artifact is unknown, and a guess
+  could skip a whole session for an unreadable journal (D59's unreadable-unit rule covers a member
+  file that cannot be read later in the run, in the pipeline).
 - `Scan.skipped` counts NOT_TRANSCRIPT and JOURNAL; `Scan.unknown` names every
-  UNKNOWN path (never parsed, never fatal). Refs are ordered by (header
-  timestamp, path).
+  UNKNOWN path (never parsed, never fatal); `Scan.unreadable` names every UNREADABLE path with its
+  error (`<exception class>: <message>`). Refs are ordered by (header timestamp, path).
 EXPECTS: `root` is omp's sessions directory (`pointer.DEFAULT_ROOTS["omp"]`).
 FAILURE BEHAVIOR: none for file content; a file is classified, never rejected. An unreadable `.jsonl`
-  (`open` raises `OSError`, for example permission denied) is UNKNOWN and named in the report like any
-  other file discovery cannot place (T1152 design A2, D59): the run continues. A header without a
-  `timestamp` sorts first (as before).
+  is UNREADABLE, not UNKNOWN: "cannot open" is an environment fault, "unrecognised" a code gap, and
+  discovery reports each in its own place (T1152 design A2, D59); the run continues and exits 0. A
+  header without a `timestamp` sorts first (as before).
 DOES NOT: parse records beyond the first two; link children to causes; judge
   `parentSession` against the layout (stage 2, `tree.py`).
 """
@@ -49,6 +53,7 @@ class FileKind(StrEnum):
     CHILD_LEGACY = "CHILD_LEGACY"
     JOURNAL = "JOURNAL"
     NOT_TRANSCRIPT = "NOT_TRANSCRIPT"
+    UNREADABLE = "UNREADABLE"
     UNKNOWN = "UNKNOWN"
 
 
@@ -57,6 +62,7 @@ class Scan:
     refs: list[BundleRef] = field(default_factory=list)
     skipped: Counter[FileKind] = field(default_factory=Counter)
     unknown: list[Path] = field(default_factory=list)
+    unreadable: list[tuple[Path, str]] = field(default_factory=list)
 
 
 def _probe(path: Path) -> list[dict]:
@@ -84,26 +90,26 @@ def _header(records: list[dict]) -> dict | None:
     return None
 
 
-def _classify(path: Path, root: Path) -> tuple[FileKind, dict | None]:
+def _classify(path: Path, root: Path) -> tuple[FileKind, dict | None, str | None]:
     if not path.name.endswith(".jsonl"):
-        return FileKind.NOT_TRANSCRIPT, None
+        return FileKind.NOT_TRANSCRIPT, None, None
     try:
         records = _probe(path)
-    except OSError:
-        # FALLBACK-OK: T1152 design A2 — an unreadable file is reported as unknown, never dropped or fatal
-        return FileKind.UNKNOWN, None
+    except OSError as exc:
+        # FALLBACK-OK: T1152 design A2, D59 — cannot open: reported as unreadable, never dropped or fatal
+        return FileKind.UNREADABLE, None, f"{type(exc).__name__}: {exc}"
     header = _header(records)
     depth = len(path.relative_to(root).parts)
     if header is not None:
         if depth == 2:
-            return FileKind.MAIN, header
+            return FileKind.MAIN, header, None
         if depth > 2:
             kind = FileKind.CHILD if header.get("parentSession") else FileKind.CHILD_LEGACY
-            return kind, header
-        return FileKind.UNKNOWN, None  # header-bearing file outside the layout (design A2 rule 4, D4)
+            return kind, header, None
+        return FileKind.UNKNOWN, None, None  # header-bearing file outside the layout (design A2 rule 4, D4)
     if depth == 3 and path.name == JOURNAL_NAME and records and records[0].get("type") in JOURNAL_TYPES:
-        return FileKind.JOURNAL, None
-    return FileKind.UNKNOWN, None
+        return FileKind.JOURNAL, None, None
+    return FileKind.UNKNOWN, None, None
 
 
 def scan(root: Path) -> Scan:
@@ -113,11 +119,14 @@ def scan(root: Path) -> Scan:
     headers: dict[Path, dict] = {}
     children: dict[Path, list[Path]] = {}
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
-        kind, header = _classify(path, root)
+        kind, header, error = _classify(path, root)
         kinds[path] = kind
         if header is not None:
             headers[path] = header
-        if kind in (FileKind.NOT_TRANSCRIPT, FileKind.JOURNAL):
+        if kind is FileKind.UNREADABLE:
+            assert error is not None, path
+            out.unreadable.append((path, error))
+        elif kind in (FileKind.NOT_TRANSCRIPT, FileKind.JOURNAL):
             out.skipped[kind] += 1
         elif kind in (FileKind.CHILD, FileKind.CHILD_LEGACY):
             children.setdefault(path.parent, []).append(path)

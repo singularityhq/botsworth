@@ -66,6 +66,10 @@ GUARANTEES:
   `source_files` rows untouched (its status is not re-evaluated either), never marked `source_missing`
   (incremental run). A rebuild writes a new store, so it leaves the unit out, like one outside the window.
   A rejected bundle is a different thing: it writes reject rows.
+  Discovery's own unreadable files share this list: a `.jsonl` it could not open is named there
+  (`{path, error}`, `path` root-relative posix, `error` the exception class and message) and is no member
+  of any bundle (its header cannot be read), so no unit is skipped for it and the partition below is
+  unaffected.
 - Mode (DM-4, D52): when `rebuild` is set, or the store is missing, or its `meta.schema_version` differs
   from `schema.SCHEMA_VERSION` (checked read-only), the run is a rebuild: every
   read and write targets `<db>.rebuild`, no `source_files` row is known (every
@@ -77,8 +81,10 @@ GUARANTEES:
   unknown, unhandled_record_types, malformed_lines}}, store: IngestResult.to_dict(), ms: {...}}`.
   `skipped` is discovery's `{kind: count}` of files it recognised and deliberately did not parse
   (adapter `scan().audit`; empty when discovery has no kinds), `unknown` the root-relative posix paths it
-  could not classify, `unhandled_record_types` the sum of `Bundle.unhandled` over the bundles rebuilt in this
-  run (an unchanged bundle is not re-read), and `malformed_lines` `[{path, count}]` over the same
+  could not classify, `unreadable` the files this run could not read: discovery's own `{path, error}`
+  (cannot open) followed by the member files a unit was skipped for (D59), `unhandled_record_types` the
+  sum of `Bundle.unhandled` over the bundles rebuilt in this run (an unchanged bundle is not re-read), and
+  `malformed_lines` `[{path, count}]` over the same
   bundles (path relative to the provider root). `skipped` and `unknown` describe the whole root even
   with `--since` (discovery scans the root, not the window). A provider is scanned once per run, and its
   bundles and both audit keys come from that one scan (`adapters.Adapter.scan`). A provider whose root is
@@ -365,6 +371,7 @@ def _run(
             rep = report[provider]
             rep["skipped"] = dict(scan.audit.skipped)
             rep["unknown"] = list(scan.audit.unknown)
+            rep["unreadable"] = list(scan.audit.unreadable)
             refs = scan.refs
             states = {ref.bundle_id: unit_state(ref, root, rep) for ref in refs}
             kept = [ref for ref in refs if states[ref.bundle_id] == "kept"]

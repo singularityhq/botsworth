@@ -45,7 +45,8 @@ GUARANTEES:
 - `scan(root)` = one `discover.scan` pass: `refs` = the bundles, `audit` = discovery's account of
   the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
   `skipped` = kind name -> count (NOT_TRANSCRIPT, JOURNAL), `unknown` = root-relative posix paths
-  discovery could not classify or read (T1152 design A2).
+  discovery could not classify, `unreadable` = `{path, error}` of the `.jsonl` files it could not open
+  (`error` = exception class and message; T1152 design A2).
 - `build` fills `Bundle.unhandled` (record type -> count, only types outside HANDLED and IGNORED; the
   structural counters `toolResult_without_call` / `async_result_unmatched` stay in `stats`), and
   `Bundle.malformed` (root-relative path -> unparsable line count) for the ingest report (T1152 A4).
@@ -664,7 +665,7 @@ class OmpAdapter:
 
     def scan(self, root: Path) -> Scan:
         found = _discover.scan(root)
-        return Scan(found.refs, audit_of(root, found.skipped, found.unknown))
+        return Scan(found.refs, audit_of(root, found.skipped, found.unknown, found.unreadable))
 
     def discover(self, root: Path):
         return self.scan(root).refs

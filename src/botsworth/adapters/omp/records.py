@@ -71,8 +71,14 @@ IGNORED: dict[str, str] = {
     "title_change": "the session title comes from `title` records only",
     "credential_pin": "account label only; calls carry their own credentialId",
     "ttsr_injection": "injected text with no usage; the next record is a message",
-    "reset_boundary": "marks /clear: pre-reset messages stay in the file and their cost counts",
-    "branch_summary": "marks an abandoned path: no turn boundary, later messages still count",
+    "reset_boundary": (
+        "marks /clear: pre-reset messages stay in the file and their cost counts; per-call context comes "
+        "from each message's own usage, so the record cannot change it"
+    ),
+    "branch_summary": (
+        "summarises an abandoned branch: no usage and no turn boundary, and the walk has no branch filter, "
+        "so every message in the file counts"
+    ),
     "service_tier_change": "reported usage.cost is copied as is; no effect on cost",
     "mode_change": "no effect on turns, context tokens or cost",
 }

@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from botsworth import pipeline
+from botsworth import pipeline, pointer
 from botsworth.adapters import get
 from botsworth.adapters.omp import discover
+from botsworth.cli import main as cli
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "omp_kinds"
 ADAPTER = get("omp")
@@ -154,7 +155,7 @@ def test_repeated_session_header_with_the_same_id_is_accepted(tmp_path):
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
-def test_unreadable_file_is_named_unknown_and_the_run_completes(tmp_path, monkeypatch):
+def test_unreadable_file_is_reported_unreadable_and_the_run_completes(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(pipeline, "LIVE_WINDOW_MS", -3_600_000)
     root = tmp_path / "sessions"
     main = write(
@@ -172,9 +173,16 @@ def test_unreadable_file_is_named_unknown_and_the_run_completes(tmp_path, monkey
         ],
     )
     secret.chmod(0)
-    rep = pipeline.run(["omp"], {"omp": root}, db=tmp_path / "s.db")["providers"]["omp"]
-    assert rep["unknown"] == ["-proj/s/Secret.jsonl"]
-    assert (rep["discovered"], rep["rebuilt"], rep["rejected"]) == (1, 1, [])
+    monkeypatch.setitem(pointer.DEFAULT_ROOTS, "omp", root)
+    code = cli.main(["--db", str(tmp_path / "s.db"), "ingest", "--provider", "omp"])
+    captured = capsys.readouterr()
+    rep = json.loads(captured.out)["providers"]["omp"]
+    error = f"PermissionError: [Errno 13] Permission denied: '{secret}'"
+    assert code == 0
+    assert rep["unreadable"] == [{"path": "-proj/s/Secret.jsonl", "error": error}]
+    assert rep["unknown"] == []
+    assert (rep["discovered"], rep["rebuilt"], rep["rejected"], rep["unreadable_bundles"]) == (1, 1, [], 0)
+    assert f"warning: skipped -proj/s/Secret.jsonl ({error})" in captured.err.splitlines()
 
 
 def test_end_to_end_session_with_changes_jsonl_ingests(tmp_path, monkeypatch):

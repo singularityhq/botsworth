@@ -101,6 +101,9 @@ def _check_parent_session(child: Path, root: Path, fp: FileFacts) -> None:
 def _cause(fp: FileFacts, cfp: FileFacts, stem: str) -> tuple[str | None, LinkBasis]:
     calls = fp.task_children.get(stem, ())  # FALLBACK-OK: T1152 design A3 — unlisted stem: no id evidence
     if len(calls) > 1:
+        # Unobserved on real data (0 instances). Rejecting loudly is deliberate: a cause would be a guess.
+        # The rejection is retried on every ingest, so it recovers as soon as the code learns the case; a
+        # real instance (a resumed agent is the likely one) needs designed handling, not whole-session loss.
         raise BundleRejected(f"child listed by two task calls {stem}", sorted(calls))
     if calls:
         return next(iter(calls)), LinkBasis.ID

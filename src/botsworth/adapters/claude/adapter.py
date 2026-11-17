@@ -27,7 +27,8 @@ GUARANTEES:
   `skipped` = kind name -> count for every file kind discovery recognised and deliberately did not
   parse (`ARCHIVED_TRANSCRIPT`, `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`,
   `FORKED_SKILL_SIDECAR`, `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`); `unknown` =
-  root-relative posix paths no kind placed (T1152 A4).
+  root-relative posix paths no kind placed (T1152 A4). `unreadable` is empty: this discovery opens no
+  file (a kind comes from the path), so a transcript it cannot open fails its build instead (pipeline).
 - `build` fills `Bundle.unhandled` (record key -> count, only keys outside `records.HANDLED`
   and `records.IGNORED`) and `Bundle.malformed` (root-relative path -> unparsable line count)
   for the ingest report (T1152 A4). The structural counters (`engagement_cycle`,
@@ -171,7 +172,7 @@ class ClaudeAdapter:
 
     def scan(self, root: Path) -> Scan:
         found = discover.scan(root)
-        return Scan(found.refs, audit_of(root, found.skipped, found.unknown))
+        return Scan(found.refs, audit_of(root, found.skipped, found.unknown, ()))
 
     def discover(self, root: Path):
         return self.scan(root).refs

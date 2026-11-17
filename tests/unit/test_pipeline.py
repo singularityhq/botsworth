@@ -107,7 +107,7 @@ class FakeAdapter:
 
     def scan(self, root):
         refs = [BundleRef(self.provider, p.stem, p.stem, (p,)) for p in sorted(Path(root).glob("*.txt"))]
-        return Scan(refs, Audit({}, ()))
+        return Scan(refs, Audit({}, (), ()))
 
     def build(self, ref, pricer):
         text = ref.files[0].read_text()
@@ -345,7 +345,7 @@ class StampedAdapter:
 
     def scan(self, root):
         refs = [BundleRef(self.provider, n, n, (Path(root) / f"{n}.jsonl",)) for n in self.order]
-        return Scan(refs, Audit({}, ()))
+        return Scan(refs, Audit({}, (), ()))
 
     def build(self, ref, pricer):
         start = self.starts[ref.bundle_id]
@@ -477,7 +477,7 @@ def test_one_scan_per_provider_supplies_the_bundles_and_the_unknown_list(tmp_pat
 
         def scan(self, root):
             Counting.calls += 1
-            return Scan(super().scan(root).refs, Audit({}, ("ghost.jsonl",)))
+            return Scan(super().scan(root).refs, Audit({}, ("ghost.jsonl",), ()))
 
     monkeypatch.setattr(adapters, "get", lambda p: Counting())
     root = tmp_path / "codex"
