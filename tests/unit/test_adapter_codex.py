@@ -569,10 +569,10 @@ def test_discover_groups_threads_into_root_bundles_in_ownership_order(tmp_path):
     write(tmp_path, CHILD, fork_child())
     write(tmp_path, SID, [meta(SID)])
     (tmp_path / "sessions" / "2026" / "01" / "01" / "rollout-v0.jsonl").write_text('{"id": "x"}\n')
-    found = codex_discover.discover(tmp_path)
+    found = codex_discover.scan(tmp_path)
     (ref,) = found.refs
     assert ref.bundle_id == SID and [f.name[-41:-6] for f in ref.files] == [SID[1:], CHILD[1:], grand[1:]]
-    assert [p.name for p in found.skipped] == ["rollout-v0.jsonl"]
+    assert found.skipped == {codex_discover.FileKind.V0_ROLLOUT: 1}
 
 
 def test_thread_cycle_rejects_the_bundle(tmp_path, pricer):
@@ -659,3 +659,75 @@ def test_first_line_ms_is_the_first_envelope_timestamp(tmp_path, pricer):
 def test_session_metadata_null_when_absent(tmp_path, pricer):
     s = kind(one(tmp_path, pricer, [meta(SID)]), "session")[0]
     assert (s.title, s.git_branch, s.harness_version) == (None, None, None)
+
+
+# ---- closed record-type set, file kinds, malformed lines (T1152 A4) ---------------------------
+def test_handled_and_ignored_record_types_are_not_unhandled(tmp_path, pricer):
+    lines = [
+        meta(SID),
+        L(1, {"type": "task_started", "turn_id": "t"}),
+        L(1, {"type": "user_message", "message": "q"}),
+        tc(2, u(10, 1), u(10, 1)),
+        L(3, {"type": "item_completed", "item": {"type": "CommandExecution"}}),
+        L(3, {"type": "thread_settings_applied", "model": "gpt-5.6"}),
+        L(4, {"type": "additional_tools", "role": "developer", "tools": []}, "response_item"),
+        L(4, {"state": "x"}, "world_state"),
+        L(5, {"type": "task_complete", "turn_id": "t"}),
+    ]
+    assert one(tmp_path, pricer, lines).unhandled == {}
+
+
+def test_types_outside_the_sets_are_counted_and_unpaired_output_is_structural(tmp_path, pricer):
+    write(
+        tmp_path,
+        SID,
+        [
+            meta(SID),
+            L(1, {}, "never_seen"),
+            L(2, {"type": "brand_new"}, "event_msg"),
+            L(3, {"type": "brand_new"}, "response_item"),
+            L(4, {"type": "function_call_output", "call_id": "nope", "output": "x"}, "response_item"),
+        ],
+    )
+    (ref,) = ADAPTER.discover(tmp_path)
+    bundle, stats = ADAPTER.build_with_stats(ref, pricer)
+    assert bundle.unhandled == {
+        "never_seen": 1,
+        "event_msg/brand_new": 1,
+        "response_item/brand_new": 1,
+    }
+    assert stats["structural:unpaired_output"] == 1
+    assert stats["unhandled:event_msg/brand_new"] == 1
+
+
+def test_malformed_lines_are_named_by_root_relative_path(tmp_path, pricer):
+    write(tmp_path, SID, [meta(SID), "{not json", L(1, {"type": "task_started", "turn_id": "t"})])
+    b = build(tmp_path, pricer)[SID]
+    assert b.n_malformed == 1
+    assert list(b.malformed) == [
+        "sessions/2026/01/01/rollout-2026-01-01T00-00-00-019f0000-0000-7000-8000-000000000001.jsonl"
+    ]
+    assert list(b.malformed.values()) == [1]
+
+
+def test_audit_count_skipped_kinds_and_names_an_unknown_file(tmp_path):
+    (tmp_path / "sessions" / "2026" / "01" / "01").mkdir(parents=True)
+    write(tmp_path, SID, [meta(SID)])
+    (tmp_path / "sessions" / "2026" / "01" / "01" / "rollout-v0.jsonl").write_text('{"id": "x"}\n')
+    (tmp_path / "sessions" / "2026" / "01" / "01" / "rollout-garbage.jsonl").write_text(
+        json.dumps(L(0, {"type": "event_msg", "payload": {}})) + "\n"
+    )
+    (tmp_path / "sessions" / "2026" / "01" / "01" / "notes.txt").write_text("")
+    (tmp_path / "archived_sessions").mkdir()
+    (tmp_path / "archived_sessions" / "rollout-other.jsonl").write_text(meta(CHILD) + "\n")
+    (tmp_path / "archived_sessions" / "rollout-dup.jsonl").write_text(meta(SID) + "\n")
+    (tmp_path / "session_index.jsonl").write_text("")
+    (tmp_path / "config.toml").write_text("")  # outside the rollout trees: not scanned
+    audit = ADAPTER.audit(tmp_path)
+    assert audit.skipped == {
+        "V0_ROLLOUT": 1,
+        "UNPARSEABLE_ROLLOUT": 1,
+        "SHADOWED_ROLLOUT": 1,
+        "SESSION_INDEX": 1,
+    }
+    assert audit.unknown == ("sessions/2026/01/01/notes.txt",)

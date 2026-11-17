@@ -566,3 +566,29 @@ def test_claude_skipped_unknown_unhandled_and_malformed_reach_the_report(tmp_pat
     assert rep["unknown"] == []
     assert rep["unhandled_record_types"] == {"never_seen": 1}
     assert rep["malformed_lines"] == [{"path": "-proj/s.jsonl", "count": 1}]
+
+
+def test_codex_skipped_unknown_unhandled_and_malformed_reach_the_report(tmp_path):
+    root = tmp_path / "codex"
+    day = root / "sessions" / "2026" / "01" / "01"
+    day.mkdir(parents=True)
+    sid = "019f0000-0000-7000-8000-000000000001"
+    ts = "2026-01-01T00:00:%02d.000Z"
+    meta = {"timestamp": ts % 0, "type": "session_meta", "payload": {"id": sid, "timestamp": ts % 0}}
+    lines = [
+        json.dumps(meta),
+        json.dumps({"timestamp": ts % 1, "type": "never_seen", "payload": {}}),
+        json.dumps({"timestamp": ts % 2, "type": "world_state", "payload": {}}),
+        "{not json",
+    ]
+    (day / f"rollout-2026-01-01T00-00-00-{sid}.jsonl").write_text("\n".join(lines) + "\n")
+    (day / "rollout-v0.jsonl").write_text('{"id": "x"}\n')
+    (day / "notes.txt").write_text("")
+
+    rep = pipeline.run(["codex"], {"codex": root}, db=tmp_path / "s.db")["providers"]["codex"]
+    assert rep["skipped"] == {"V0_ROLLOUT": 1}
+    assert rep["unknown"] == ["sessions/2026/01/01/notes.txt"]
+    assert rep["unhandled_record_types"] == {"never_seen": 1}
+    assert rep["malformed_lines"] == [
+        {"path": f"sessions/2026/01/01/rollout-2026-01-01T00-00-00-{sid}.jsonl", "count": 1}
+    ]

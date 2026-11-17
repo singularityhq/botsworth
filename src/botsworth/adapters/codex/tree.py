@@ -57,8 +57,12 @@ GUARANTEES:
   session that copied another session's history (B2 count reproduced).
 EXPECTS: files in ownership order with the root thread first.
 FAILURE BEHAVIOR: malformed lines and a trailing partial line are skipped and
-  counted; unknown record types are counted in `FileParse.unknown`, never
-  fatal; a thread cycle or op depth > 32 raises `BundleRejected` (D18).
+  counted (`FileParse.n_malformed` / `n_partial`; the adapter reports the first as
+  `Bundle.malformed` by provider-root-relative path); a record type outside
+  `records.HANDLED` and `records.IGNORED` is counted in `FileParse.unknown` and never
+  fatal; structural anomalies that are not record types (`unpaired_output`,
+  `unpaired_*_end`) are counted separately in `FileParse.structural` and stay out of the
+  report; a thread cycle or op depth > 32 raises `BundleRejected` (D18).
 DOES NOT: compute rollups or cross-bundle ownership; read anything but the given files.
 KNOWN LIMITATIONS: llm_call time includes tool time (derived gap); the
   `open@` call of an aborted response has no usage; copied turns of a fork are
@@ -117,27 +121,6 @@ TOOL_ITEMS = frozenset(
     }
 )
 OUTPUT_ITEMS = frozenset({"function_call_output", "custom_tool_call_output", "tool_search_output"})
-IGNORED_EVENT_MSG = frozenset(
-    {
-        "agent_reasoning",
-        "item_completed",
-        "sub_agent_activity",
-        "thread_settings_applied",
-        "image_generation_end",
-        "web_search_end",
-        "collab_waiting_end",
-        "collab_close_end",
-        "collab_agent_interaction_end",
-        "collab_resume_end",
-        "view_image_tool_call",
-        "entered_review_mode",
-        "exited_review_mode",
-        "agent_reasoning_section_break",
-        "agent_reasoning_raw_content",
-    }
-)
-IGNORED_RESPONSE = frozenset({"ghost_snapshot", "agent_message"})  # agent_message item = inter-agent mail
-IGNORED_TOP = frozenset({"inter_agent_communication_metadata", "world_state", "realtime_item"})
 TUR_RE = re.compile(rb'"type":\s*"token_usage_record"')  # structural key only: string content escapes quotes
 SKILL_NAME = re.compile(r"<name>([^<]+)</name>")
 SKILL_MD = re.compile(r"<path>([^<]+)</path>")
@@ -213,7 +196,8 @@ class FileParse:
     source: SourceFile | None = None
     n_malformed: int = 0
     n_partial: int = 0
-    unknown: Counter = field(default_factory=Counter)
+    unknown: Counter = field(default_factory=Counter)  # record types outside records.HANDLED/IGNORED
+    structural: Counter = field(default_factory=Counter)  # not record types: unpaired outputs
     first_ask: str | None = None
     git_branch: str | None = None
     cli_version: str | None = None
@@ -528,7 +512,7 @@ class _Parser:
     def tool_output(self, p: dict, ts: int | None, line: int) -> None:
         n, made = self.tools.get(p.get("call_id"), (None, []))
         if n is None:
-            self.r.unknown["unpaired_output"] += 1
+            self.r.structural["unpaired_output"] += 1
             return
         if n.attrs.get("time_prov") != Prov.PRESENT:
             n.attrs.update(end_ms=ts, time_prov=Prov.DERIVED)
@@ -583,7 +567,7 @@ class _Parser:
         n, made = self.tools.get(p.get("call_id"), (None, []))
         if n is None:
             if not (pt == "patch_apply_end" and self.script_patch(p)):
-                self.r.unknown[f"unpaired_{pt}"] += 1
+                self.r.structural[f"unpaired_{pt}"] += 1
             return
         project = self.r.cwd
         d = p.get("duration")
@@ -670,7 +654,6 @@ class _Parser:
         return r
 
     def record(self, rec: dict, ts: int | None, n: int) -> None:
-        r = self.r
         typ = rec.get("type")
         p = rec.get("payload")
         p = p if isinstance(p, dict) else {}
@@ -688,8 +671,14 @@ class _Parser:
             self.event_msg(p, pt, ts, n)
         elif typ == "response_item":
             self.response_item(p, pt, ts, n)
-        elif typ not in IGNORED_TOP:
-            r.unknown[f"{typ}"] += 1
+        else:
+            self.unhandled(rec)
+
+    def unhandled(self, rec: dict) -> None:
+        """Count a record type outside records.HANDLED and records.IGNORED (never fatal)."""
+        key = records.unhandled_key(rec)
+        if key is not None:
+            self.r.unknown[key] += 1
 
     def session_meta(self, p: dict, ts: int | None, n: int) -> None:
         r = self.r
@@ -778,8 +767,8 @@ class _Parser:
             self.open_rollback = self.event(ev.rollback(None, p.get("num_turns")), ts, n, self.last_llm)
         elif pt == "thread_name_updated":
             r.title = clip(p.get("thread_name"), LABEL_MAX) or r.title
-        elif pt not in IGNORED_EVENT_MSG:
-            r.unknown[f"event_msg:{pt}"] += 1
+        elif (key := records.unhandled_key({"type": "event_msg", "payload": p})) is not None:
+            r.unknown[key] += 1
 
     def compaction(self, ts: int | None, n: int) -> None:
         if self.open_compaction is not None and self.open_compaction.ts == ts:
@@ -801,8 +790,8 @@ class _Parser:
         elif pt == "message":
             if p.get("role") == "user":
                 self.user_content(p, ts, n)
-        elif pt not in IGNORED_RESPONSE:
-            self.r.unknown[f"response_item:{pt}"] += 1
+        elif (key := records.unhandled_key({"type": "response_item", "payload": p})) is not None:
+            self.r.unknown[key] += 1
 
     def user_content(self, p: dict, ts: int | None, n: int) -> None:
         for c in p.get("content") or []:

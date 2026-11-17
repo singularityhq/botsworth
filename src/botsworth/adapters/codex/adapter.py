@@ -24,8 +24,17 @@ GUARANTEES:
   `user_message`) carries an ask label; child-agent turns started by an agent
   message are exempt. An `answer` step exists on every completed (not
   interrupted) turn that has assistant text: its last say.
-- `build_with_stats` also returns per-bundle counters (unknown record types,
-  malformed lines) for reports.
+- `audit(root)` = `discover.scan`: `skipped` = kind name -> count for every file kind
+  discovery recognised and deliberately did not parse under the Codex home's rollout trees
+  `sessions/**` and `archived_sessions/` (`V0_ROLLOUT`, `UNPARSEABLE_ROLLOUT`,
+  `SHADOWED_ROLLOUT`), plus `SESSION_INDEX`; `unknown` = root-relative posix paths under those
+  trees no kind placed (T1152 A4). The rest of the Codex home (config, credentials, sqlite
+  state, skills, logs) holds no rollout and is not scanned.
+- `build_with_stats` returns per-bundle counters for reports: `Bundle.unhandled` is every record
+  type outside `records.HANDLED` and `records.IGNORED` (path-free, summed over the bundle's
+  files) and `Bundle.malformed` is provider-root-relative path -> unparsable line count.
+  Structural counters (`unpaired_output`, `unpaired_*_end`) stay in `stats` as `structural:<name>`
+  and are not record types, so they never enter `unhandled`.
 EXPECTS: a `Pricer` (models.dev snapshot) and a ref from `discover`.
 FAILURE BEHAVIOR: thread cycle or op depth > 32 -> `BundleRejected` (D18);
   unknown record types counted, never fatal.
@@ -111,20 +120,34 @@ class CodexAdapter:
     provider = "codex"
 
     def discover(self, root: Path) -> Iterable[BundleRef]:
-        return _discover.discover(Path(root)).refs
+        return _discover.scan(Path(root)).refs
 
     def audit(self, root: Path) -> Audit:
-        return Audit({}, ())  # discovery has no skipped or unknown file kinds
+        root = Path(root)
+        scan = _discover.scan(root)
+        skipped = {kind.value: n for kind, n in scan.skipped.items()}
+        unknown = tuple(p.relative_to(root).as_posix() for p in scan.unknown)
+        return Audit(skipped, unknown)
 
     def build_with_stats(self, ref: BundleRef, pricer: Pricer) -> tuple[Bundle, Counter]:
         parses = [tree.parse_file(Path(f), relpath(Path(f)), pricer) for f in ref.files]
         stats: Counter = Counter()
+        unhandled: Counter = Counter()
+        malformed: dict[str, int] = {}
         for p in parses:
-            stats.update(p.unknown)
+            unhandled.update(p.unknown)
+            if p.n_malformed:
+                malformed[p.relpath] = p.n_malformed
+            for key, count in p.unknown.items():
+                stats[f"unhandled:{key}"] += count
+            for key, count in p.structural.items():
+                stats[f"structural:{key}"] += count
         first = Path(ref.files[0])
         rename = index_names(codex_home(first)).get(ref.bundle_id)
         thread_title = state_title(first, ref.bundle_id)
-        return tree.assemble(ref.bundle_id, parses, rename, thread_title), stats
+        bundle = tree.assemble(ref.bundle_id, parses, rename, thread_title)
+        bundle.unhandled, bundle.malformed = dict(unhandled), malformed
+        return bundle, stats
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle:
         return self.build_with_stats(ref, pricer)[0]

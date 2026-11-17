@@ -837,3 +837,32 @@ notable ones: `api-request` is the call-start line for 86.8% of calls under the 
 `cost-state` is Claude's own total, not a source; `system/turn_duration` is not read because turn time comes from the
 clock rule), and anything else is counted in `unhandled_record_types`. On the 2026-11-17 window (6364 files) the
 observed set is 23 top-level types, 7 `system` subtypes and 42 `attachment` subtypes; all are in one of the two sets.
+
+### D60 addendum — the Codex kinds and record types (T1152 stage 4b)
+
+The Codex home root is `~/.codex` (real root 2026-11-17: 973 files). Discovery scans the two rollout trees
+`<root>/sessions/**` and `<root>/archived_sessions/` plus the home-root `session_index.jsonl`; the rest of the home
+(`config.toml`, `auth.json`, `state_5.sqlite`, `skills/`, `log/`) holds no rollout and is never opened. Every file
+under the trees is classified once, in this fixed order:
+
+| kind | file | why not parsed |
+|---|---|---|
+| `ROLLOUT` | a `.jsonl` whose first record is a `session_meta` with a dict payload | parsed: a bundle file (root or child thread) |
+| `V0_ROLLOUT` | a `.jsonl` whose first record has no `type`/`payload` (88 files, all pre-cutoff) | a v0 rollout: no timestamps and no token events, so no turn, time or usage is lost |
+| `UNPARSEABLE_ROLLOUT` | a `.jsonl` whose first record cannot be read or parsed, or is neither a v0 rollout nor a `session_meta` | **reported, not a decision**: no header, so the thread id, parent and spawn edges are unknown; the path count reaches the report and investigating means reading the file by hand |
+| `SHADOWED_ROLLOUT` | a `.jsonl` whose thread id an earlier file in sorted path order already holds (`sessions` before `archived_sessions`) | one thread, two files: the first file in ownership order is the source, and the duplicate is reported rather than merged |
+| `SESSION_INDEX` | `<root>/session_index.jsonl` | a rename index `build` reads for titles (DM-12), not a bundle file |
+| `UNKNOWN` | any other file under the two trees | reported by path, never opened |
+
+Record types are the second closed set (`adapters/codex/records.py`): `HANDLED` is modelled (`session_meta`,
+`turn_context`, `token_usage_record`, `compacted`, and the `event_msg`/`response_item` payload types the parser
+reads), `IGNORED` names every other type seen in the window with its reason, keyed by `type` or `type/payload.type`
+(the notable ones: `item_completed` is a completion marker with no usage, and the duration it carries for
+`McpToolCall`/`CommandExecution` is not read (tool time comes from `*_end` and output); `thread_settings_applied`
+repeats `turn_context`'s model in 268 of 268 files; `response_item/additional_tools` is three injected tool schemas
+once per file; `world_state` is a session-state snapshot with no usage, cost or turn boundary), and anything else is
+counted in `unhandled_record_types`. On the 2026-11-17 window (268 files) the observed set is 7 top-level types and
+13 `event_msg`/`response_item` payload types; all are in one of the two sets. `token_count` is `HANDLED` although in
+a file that carries `token_usage_record` it is deliberately not read: the two streams differ by +0.14% input tokens
+in aggregate, and `token_usage_record` is the source. Structural anomalies that are not record types
+(`unpaired_output`, `unpaired_*_end`) stay in adapter stats and do not enter the report.
