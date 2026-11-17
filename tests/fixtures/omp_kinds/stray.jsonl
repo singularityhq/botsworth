@@ -1,0 +1,2 @@
+{"type": "session", "version": 3, "id": "stray1", "timestamp": "2026-09-24T14:00:00.000Z", "cwd": "/stray"}
+{"type": "message", "id": "y1", "parentId": null, "timestamp": "2026-09-24T14:00:01.000Z", "message": {"role": "user", "content": []}}

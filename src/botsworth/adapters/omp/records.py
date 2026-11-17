@@ -34,8 +34,11 @@ openai-codex calls: both identities were plus before that instant.
 Not verified: that these identities are the same accounts as the Codex CLI's
 auth; the mapping is plan-level only.
 
-EXPECTS: an omp session JSONL (one `session` header per file, possibly repeated).
-FAILURE BEHAVIOR: a file without a session header -> ValueError.
+EXPECTS: an omp session JSONL (one `session` header per file, or a header
+  repeated at record 1 with the same `id`).
+FAILURE BEHAVIOR: a file without a session header -> ValueError; a second
+  `session` record with a different `id` -> ValueError (the bundle's rejection
+  reason names it, T1152 design A2).
 DOES NOT: build ops, steps or events; read credentials.
 """
 
@@ -167,6 +170,10 @@ def parse(fl: FileLines, path: Path) -> FileFacts:
         if t == "session":
             if header is None:
                 header, header_line = r, ln
+            elif r.get("id") != header.get("id"):
+                raise ValueError(
+                    f"conflicting session header: {path}: {header.get('id')!r} then {r.get('id')!r}"
+                )
         elif t == "title":
             title = r.get("title") or title
         elif t == "message":

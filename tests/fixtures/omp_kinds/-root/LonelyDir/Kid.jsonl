@@ -1,0 +1,3 @@
+{"type": "title", "title": "synthetic lonely"}
+{"type": "session", "version": 3, "id": "lonely1", "timestamp": "2026-09-24T13:00:00.000Z", "cwd": "/proj", "parentSession": "/fixture/sessions/-root/LonelyDir.jsonl"}
+{"type": "message", "id": "n1", "parentId": null, "timestamp": "2026-09-24T13:00:01.000Z", "message": {"role": "user", "content": []}}

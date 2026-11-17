@@ -1,0 +1,3 @@
+{"type": "title", "title": "synthetic orphan"}
+{"type": "session", "version": 3, "id": "orphan1", "timestamp": "2026-09-24T15:19:00.000Z", "cwd": "/proj", "parentSession": "/fixture/sessions/-root/2026-09-24T15-17-53-972Z_main/Orphan.jsonl"}
+{"type": "message", "id": "o1", "parentId": null, "timestamp": "2026-09-24T15:19:01.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "synthetic orphan ask"}]}}

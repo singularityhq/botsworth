@@ -1,0 +1,4 @@
+{"type": "title", "title": "synthetic kid"}
+{"type": "session", "version": 3, "id": "kid1", "timestamp": "2026-09-24T15:18:15.000Z", "cwd": "/proj", "parentSession": "/fixture/sessions/-root/2026-09-24T15-17-53-972Z_main.jsonl"}
+{"type": "message", "id": "k1", "parentId": null, "timestamp": "2026-09-24T15:18:16.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "synthetic child ask"}]}}
+{"type": "message", "id": "k2", "parentId": null, "timestamp": "2026-09-24T15:18:18.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "synthetic child reply"}], "provider": "anthropic", "model": "synth-model", "timestamp": 1790263096000, "completedAt": 1790263098000, "duration": 2000, "ttft": 8, "usage": {"input": 5, "output": 1, "cacheRead": 50, "cacheWrite": 2, "cost": {"input": 0.05, "output": 0.1, "cacheRead": 0.005, "cacheWrite": 0.01, "total": 0.165}}}}

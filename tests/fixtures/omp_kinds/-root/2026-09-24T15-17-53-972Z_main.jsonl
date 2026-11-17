@@ -1,0 +1,5 @@
+{"type": "title", "title": "synthetic main"}
+{"type": "session", "version": 3, "id": "main1", "timestamp": "2026-09-24T15:17:53.972Z", "cwd": "/proj"}
+{"type": "message", "id": "m1", "parentId": null, "timestamp": "2026-09-24T15:18:00.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "synthetic ask"}]}}
+{"type": "message", "id": "m2", "parentId": null, "timestamp": "2026-09-24T15:18:10.000Z", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": "task1", "name": "task", "arguments": {"tasks": [{"name": "Kid"}]}}], "provider": "anthropic", "model": "synth-model", "timestamp": 1790263090000, "completedAt": 1790263095000, "duration": 5000, "ttft": 10, "usage": {"input": 10, "output": 2, "cacheRead": 100, "cacheWrite": 7, "reasoningTokens": 1, "cost": {"input": 0.1, "output": 0.2, "cacheRead": 0.01, "cacheWrite": 0.02, "total": 0.33}}}}
+{"type": "message", "id": "m3", "parentId": null, "timestamp": "2026-09-24T15:18:20.000Z", "message": {"role": "toolResult", "toolCallId": "task1", "toolName": "task", "content": [], "details": {"results": [{"id": "Kid"}]}, "isError": false, "timestamp": 1790263100000}}

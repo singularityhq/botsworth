@@ -1,0 +1,4 @@
+{"type": "session", "version": 3, "id": "legacy1", "timestamp": "2026-09-24T15:18:25.000Z", "cwd": "/proj"}
+{"type": "session", "version": 3, "id": "legacy1", "timestamp": "2026-09-24T15:18:25.000Z", "cwd": "/proj"}
+{"type": "message", "id": "l1", "parentId": null, "timestamp": "2026-09-24T15:18:26.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "synthetic legacy ask"}]}}
+{"type": "message", "id": "l2", "parentId": null, "timestamp": "2026-09-24T15:18:28.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "synthetic legacy reply"}], "provider": "anthropic", "model": "synth-model", "timestamp": 1790263106000, "completedAt": 1790263108000, "duration": 2000, "ttft": 8, "usage": {"input": 5, "output": 1, "cacheRead": 50, "cacheWrite": 2, "cost": {"input": 0.05, "output": 0.1, "cacheRead": 0.005, "cacheWrite": 0.01, "total": 0.165}}}}

@@ -1,0 +1,3 @@
+{"type": "call", "id": "c1", "timestamp": "2026-09-24T15:18:02.000Z", "tool": "write", "path": "/proj/a.txt"}
+{"type": "change", "id": "c2", "timestamp": "2026-09-24T15:18:03.000Z", "path": "/proj/a.txt"}
+{"type": "commit", "id": "c3", "timestamp": "2026-09-24T15:18:04.000Z", "sha": "0000000"}

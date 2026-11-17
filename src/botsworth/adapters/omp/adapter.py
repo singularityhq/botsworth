@@ -50,10 +50,13 @@ GUARANTEES:
   `entrypoint`/`originator` stay null (DM-26); `git_branch` and `harness_version` stay null (omp records
   neither; the header `version` is the file format). `first_line_ms` (D23) =
   the main transcript's first record timestamp in file order.
-EXPECTS: `ref.files[0]` is the main transcript at `<root>/<dir>/<name>.jsonl`.
+EXPECTS: `ref.files[0]` is the main transcript at `<root>/<dir>/<name>.jsonl`;
+  every member is a transcript discovery classified (MAIN, CHILD or
+  CHILD_LEGACY; T1152 design A2) — journals, artifacts and `unknown` files are
+  never members.
 FAILURE BEHAVIOR: malformed / partial lines counted on the bundle; unknown
-  record types counted in `stats` (never fatal); a file without a header ->
-  ValueError.
+  record types counted in `stats` (never fatal); a member file without a
+  session header, or a repeated header with a different `id` -> ValueError.
 DOES NOT: price (omp cost is reported; the pricer is unused); cross-bundle
   ownership or `duplicate_of`; rollups; storage.
 KNOWN LIMITATIONS: `eval` run steps carry no `command_norm/command_key`
