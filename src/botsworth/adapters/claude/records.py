@@ -18,6 +18,11 @@ GUARANTEES:
   total at the 5m rate); `reasoning_tok` from `thinking_tokens` (inside
   `out_tok`); `context_tokens` = in + cache_read + cache_write.
 - `ts_ms` converts an ISO timestamp to integer epoch ms (None for none).
+- The record-type set is closed (T1152 design A4): `HANDLED` is what the adapter models, `IGNORED`
+  names every other type it reads and drops with a one-line reason, keyed by `type`, or by
+  `type/subtype` where the subtype decides (`system/*`, `attachment/*`; `record_key` returns that
+  key). `unhandled_key` returns None for both sets and the record type for anything else, which the
+  caller counts (never fatal, never guessed).
 EXPECTS: Claude Code JSONL transcripts.
 FAILURE BEHAVIOR: a malformed timestamp string raises ValueError (corrupt
   source, surfaced rather than guessed).
@@ -36,6 +41,113 @@ from botsworth import pointer
 
 SYNTHETIC = "<synthetic>"
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+# The record-type set is closed (T1152 design A4): HANDLED is modelled, IGNORED names every type
+# (or `type/subtype` pair) the adapter reads and deliberately drops, with its reason; anything else
+# is counted in `Bundle.unhandled` and reaches the ingest report.
+HANDLED = frozenset(
+    {
+        "assistant",
+        "user",
+        "queue-operation",
+        "custom-title",
+        "ai-title",
+        "summary",
+        "system/compact_boundary",
+        "attachment/queued_command",
+    }
+)
+
+IGNORED: dict[str, str] = {
+    # request plumbing
+    "api-request": "no usage tokens; its timestamp is the call-start candidate for most calls "
+    "(calls.py clock rule), never counted as data",
+    "api-request-blob": "request body copy; no usage, cost, turn boundary or timestamp",
+    "api-request-shape": "request shape metadata; no usage, cost, turn boundary or timestamp",
+    "atis-latch": "prompt-cache latch state; no usage, cost or turn boundary",
+    "bridge-session": "desktop-bridge bookkeeping; no usage, cost or turn boundary",
+    "session-owner": "account and org ids only; the account key comes from the provider, not this record",
+    "continued-in": "fork continuation pointer; the continued transcript carries the records",
+    "fork-context-ref": "inherited parent seed of a fork; the parent transcript owns those records "
+    "(attribution.py), and it carries no usage, cost or turn boundary",
+    "last-prompt": "pointer to the last prompt leaf; prompt text is not stored (D39)",
+    "cost-state": "Claude's own running total; cost is computed per requestId from usage (known gap: "
+    "Haiku >100k tier pricing and calls no log line shows, T1152 facts)",
+    "mode": "session mode label; no effect on cost, tokens or turns",
+    "permission-mode": "permission label; no effect on cost, tokens or turns",
+    "agent-name": "display name of an agent; no usage, cost or turn boundary",
+    "tools-used": "tool inventory; no usage, cost or turn boundary",
+    "file-history-snapshot": "editor snapshot; content is not stored (D39); no usage, cost or turn boundary",
+    "file-history-delta": "editor delta; content is not stored (D39); its timestamp can set a call start",
+    # system subtypes other than compact_boundary
+    "system/turn_duration": "per-turn duration not read; turn time comes from the clock rule",
+    "system/stop_hook_summary": "hook outcome text; no usage, cost or turn boundary",
+    "system/away_summary": "idle summary text; no usage, cost or turn boundary",
+    "system/local_command": "local slash-command result; no usage, cost or turn boundary",
+    "system/informational": "informational text; no usage, cost or turn boundary",
+    "system/agents_killed": "agent teardown marker; no usage, cost or turn boundary",
+    "system/scheduled_task_fire": "scheduled-task marker; its work appears as normal records",
+    # attachment subtypes other than queued_command
+    "attachment/deferred_tools_record": "deferred tool definitions; no usage, cost or turn boundary",
+    "attachment/deferred_tools_delta": "deferred tool definitions; no usage, cost or turn boundary",
+    "attachment/hook_success": "hook result text; a hook's time comes from its tool call",
+    "attachment/hook_additional_context": "hook-supplied context; no usage, cost or turn boundary",
+    "attachment/hook_cancelled": "hook cancellation marker; no usage, cost or turn boundary",
+    "attachment/hook_non_blocking_error": "hook error text; no usage, cost or turn boundary",
+    "attachment/environment": "environment block; cwd and branch come from the records themselves",
+    "attachment/prompt_snapshot": "prompt text copy; text is not stored (D39); its timestamp can set "
+    "a call start",
+    "attachment/total_tokens_reminder": "injected token reminder; no usage, cost or turn boundary",
+    "attachment/silent_turn_reminder": "injected turn reminder; no usage, cost or turn boundary",
+    "attachment/task_reminder": "injected task reminder; no usage, cost or turn boundary",
+    "attachment/task_status": "task status text; no usage, cost or turn boundary",
+    "attachment/budget_usd": "injected budget note; no usage, cost or turn boundary",
+    "attachment/read_truncation_notice": "read-truncation notice; no usage, cost or turn boundary",
+    "attachment/command_permissions": "permission decision for a command; no usage, cost or turn boundary",
+    "attachment/mcp_instructions_delta": "MCP server instructions; no usage, cost or turn boundary",
+    "attachment/agent_listing_delta": "available-agent listing; no usage, cost or turn boundary",
+    "attachment/skill_listing": "available-skill listing; no usage, cost or turn boundary",
+    "attachment/invoked_skills": "invoked-skill list; skill attribution comes from the records (D15)",
+    "attachment/skill_mention": "skill mention text; no usage, cost or turn boundary",
+    "attachment/dynamic_skill": "dynamic-skill definition; no usage, cost or turn boundary",
+    "attachment/plugin_note": "plugin note text; no usage, cost or turn boundary",
+    "attachment/nested_memory": "memory text; not stored (D39); no usage, cost or turn boundary",
+    "attachment/date": "injected date line; no usage, cost or turn boundary",
+    "attachment/model": "injected model line; a call's model comes from its own message",
+    "attachment/instructions": "system instructions; not stored (D39); no usage, cost or turn boundary",
+    "attachment/session_context": "session context block; no usage, cost or turn boundary",
+    "attachment/credential_org": "org id for the credential; no usage, cost or turn boundary",
+    "attachment/team_context": "team context block; no usage, cost or turn boundary",
+    "attachment/auto_mode": "auto-mode state label; no usage, cost or turn boundary",
+    "attachment/remote_session_change": "remote-session flag; no usage, cost or turn boundary",
+    "attachment/session_cron_carry": "carried cron flag; no usage, cost or turn boundary",
+    "attachment/plan_mode": "plan-mode flag; no usage, cost or turn boundary",
+    "attachment/plan_mode_exit": "plan-mode exit flag; no usage, cost or turn boundary",
+    "attachment/edited_text_file": "edited-file content; text is not stored (D39); no usage, cost or "
+    "turn boundary",
+    "attachment/file": "file content reference; text is not stored (D39); no usage, cost or turn boundary",
+    "attachment/compact_file_reference": "file reference after compaction; no usage, cost or turn boundary",
+    "attachment/inlined_image_paths": "image path list; no usage, cost or turn boundary",
+    "attachment/structured_output": "structured-output shape; no usage, cost or turn boundary",
+    "attachment/thinking_drop": "thinking-block drop marker; no usage, cost or turn boundary",
+}
+
+
+def record_key(rec: dict[str, Any]) -> str:
+    """The closed-set key of one record: its `type`, or `type/subtype` where the subtype decides."""
+    kind = rec.get("type")
+    if kind == "system":
+        return f"system/{rec.get('subtype')}"
+    if kind == "attachment":
+        att = rec.get("attachment")
+        return f"attachment/{att.get('type') if isinstance(att, dict) else None}"
+    return kind if isinstance(kind, str) else "(no type)"
+
+
+def unhandled_key(rec: dict[str, Any]) -> str | None:
+    """None for a handled or ignored record; the record type name otherwise (counted, never guessed)."""
+    key = record_key(rec)
+    return None if key in HANDLED or key in IGNORED else key
 
 
 @dataclass(slots=True)

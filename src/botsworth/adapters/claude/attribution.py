@@ -13,6 +13,9 @@ GUARANTEES:
   holds stays visible with `Line.copy = True`; the earlier transcript owns it.
 - Each transcript reports its malformed, repeated-uuid and fork-dropped line
   counts; an unreadable `.meta.json` is counted and read as `{}`.
+- Each transcript counts the record types it owns (not `Line.copy`) outside
+  `records.HANDLED` and `records.IGNORED` in `unhandled`, which the adapter sums into
+  `Bundle.unhandled` for the ingest report (T1152 design A4).
 EXPECTS: `agents` are `subagents/agent-<id>.jsonl` paths with an optional
   sibling `agent-<id>.meta.json`.
 FAILURE BEHAVIOR: unreadable transcript file -> OSError (the bundle fails).
@@ -23,6 +26,7 @@ DOES NOT: own calls across bundles (the store's ownership does, by occ_key);
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,6 +46,7 @@ class Transcript:
     n_dup_uuid: int = 0
     n_fork_dropped: int = 0
     meta_unreadable: bool = False
+    unhandled: Counter = field(default_factory=Counter)  # record type -> count (T1152 ingest report)
 
     @property
     def owner(self) -> str:
@@ -114,5 +119,9 @@ def load(main: Path | None, agents: list[Path]) -> list[Transcript]:
                 continue
             if uuid:
                 line.copy = uuid_owner.setdefault(uuid, index) != index
+            if not line.copy:
+                key = records.unhandled_key(r)
+                if key is not None:
+                    t.unhandled[key] += 1
             t.lines.append(line)
     return order

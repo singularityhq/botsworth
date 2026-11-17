@@ -673,3 +673,94 @@ def test_first_line_ms_is_the_physical_first_line_not_the_minimum(tmp_path):
     assert s.first_line_ms == T0 + 30_000
     assert s.start_ms == T0 + 5_000
     assert all(o.first_line_ms is None for o in build(tmp_path, rows).ops if o.kind != "session")
+
+
+# ---- closed record-type set, file kinds, malformed lines (T1152 A4) ---------
+
+
+def raw_build(tmp_path, text: str, sid="s1"):
+    main = tmp_path / "-repo" / f"{sid}.jsonl"
+    main.parent.mkdir(parents=True, exist_ok=True)
+    main.write_text(text)
+    prices = tmp_path / "prices.json"
+    prices.write_text(json.dumps(RATES))
+    (ref,) = [r for r in discover(tmp_path) if r.session_id == sid]
+    return build_bundle(ref, Pricer(prices))[0]
+
+
+def test_handled_and_ignored_record_types_are_not_unhandled(tmp_path):
+    rows = [
+        user("u"),
+        assistant("r1", 1),
+        {"type": "api-request", "id": "q1", "timestamp": stamp(2)},
+        {"type": "system", "subtype": "turn_duration", "timestamp": stamp(3)},
+        {"type": "attachment", "attachment": {"type": "date"}, "timestamp": stamp(4)},
+        {"type": "queue-operation", "operation": "dequeue", "timestamp": stamp(5)},
+    ]
+    assert build(tmp_path, rows).unhandled == {}
+
+
+def test_a_type_and_a_subtype_outside_the_sets_are_counted(tmp_path):
+    rows = [
+        user("u"),
+        {"type": "never_seen", "timestamp": stamp(1)},
+        {"type": "never_seen", "timestamp": stamp(2)},
+        {"type": "attachment", "attachment": {"type": "brand_new"}, "timestamp": stamp(3)},
+        {"type": "system", "subtype": "brand_new", "timestamp": stamp(4)},
+    ]
+    assert build(tmp_path, rows).unhandled == {
+        "never_seen": 2,
+        "attachment/brand_new": 1,
+        "system/brand_new": 1,
+    }
+
+
+def test_malformed_lines_are_named_by_root_relative_path(tmp_path):
+    text = json.dumps(user("u")) + "\n{not json\n" + json.dumps(assistant("r1", 1)) + "\n"
+    b = raw_build(tmp_path, text)
+    assert b.n_malformed == 1
+    assert b.malformed == {"-repo/s1.jsonl": 1}
+
+
+def test_audit_counts_every_sidecar_kind_and_names_an_unknown_file(tmp_path):
+    root = tmp_path / "claude"
+    files = {
+        "-proj/s1.jsonl": "main",
+        "-proj/s1.jsonl.gz": "archived main",
+        "-proj/bridge-pointer.json": "project sidecar",
+        "-proj/.session-aliases": "project sidecar",
+        "-proj/s1/subagents/agent-a.jsonl": "subagent",
+        "-proj/s1/subagents/agent-a.meta.json": "agent meta",
+        "-proj/s1/subagents/agent-a.forked-skill.json": "forked skill",
+        "-proj/s1/subagents/agent-a.forked-skill.marker.json": "forked skill",
+        "-proj/s1/subagents/agent-b.jsonl.gz": "archived subagent",
+        "-proj/s1/tool-results/x.txt": "spill",
+        "-proj/s1/tool-results/pdf-1/y.jpg": "spill",
+        "-proj/s1/custom-title.json": "title",
+        "-proj/s1/ccr-tip.json": "ccr tip",
+        "-proj/s1/auto-mode-classifier-error.txt": "classifier",
+        "-proj/s1/workflows/wf_1.json": "workflow",
+        "-proj/s1/workflows/scripts/x.js": "workflow",
+        "-proj/s1/subagents/workflows/wf_1/journal.jsonl": "workflow",
+        "-proj/s1/notes.json": "unknown",
+        "stray.txt": "unknown",
+    }
+    for rel in files:
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("")
+    audit = get("claude_code").audit(root)
+    assert audit.skipped == {
+        "ARCHIVED_TRANSCRIPT": 2,
+        "TOOL_RESULT_SPILL": 2,
+        "TITLE_SIDECAR": 1,
+        "CCR_TIP": 1,
+        "CLASSIFIER_LOG": 1,
+        "WORKFLOW_SIDECAR": 3,
+        "FORKED_SKILL_SIDECAR": 2,
+        "PROJECT_SIDECAR": 2,
+    }
+    assert audit.unknown == ("-proj/s1/notes.json", "stray.txt")
+    (ref,) = list(discover(root))
+    # a meta and an archive are not members
+    assert [p.name for p in ref.files] == ["s1.jsonl", "agent-a.jsonl"]

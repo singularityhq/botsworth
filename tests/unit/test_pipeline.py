@@ -526,3 +526,43 @@ def test_unhandled_types_and_malformed_lines_come_from_the_bundles_rebuilt_in_th
     again = pipeline.run(["omp"], {"omp": root}, db=tmp_path / "s.db")["providers"]["omp"]
     assert (again["rebuilt"], again["unchanged"]) == (0, 1)
     assert (again["unhandled_record_types"], again["malformed_lines"]) == ({}, [])
+
+
+def test_claude_skipped_unknown_unhandled_and_malformed_reach_the_report(tmp_path):
+    root = tmp_path / "claude"
+    main = root / "-proj" / "s.jsonl"
+    main.parent.mkdir(parents=True)
+    main.write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "type": "user",
+                        "uuid": "u",
+                        "timestamp": "2026-01-01T00:00:00Z",
+                        "message": {"content": "hi"},
+                    }
+                ),
+                json.dumps({"type": "never_seen", "timestamp": "2026-01-01T00:00:01Z"}),
+                json.dumps({"type": "api-request", "id": "q", "timestamp": "2026-01-01T00:00:02Z"}),
+                "{not json",
+            ]
+        )
+        + "\n"
+    )
+    (main.parent / "s" / "tool-results").mkdir(parents=True)
+    (main.parent / "s" / "tool-results" / "x.txt").write_text("spill")
+    (main.parent / "s" / "custom-title.json").write_text("{}")
+    (main.parent / "stray.jsonl.gz").write_text("")
+
+    rep = pipeline.run(["claude_code"], {"claude_code": root}, db=tmp_path / "s.db")["providers"][
+        "claude_code"
+    ]
+    assert rep["skipped"] == {
+        "ARCHIVED_TRANSCRIPT": 1,
+        "TOOL_RESULT_SPILL": 1,
+        "TITLE_SIDECAR": 1,
+    }
+    assert rep["unknown"] == []
+    assert rep["unhandled_record_types"] == {"never_seen": 1}
+    assert rep["malformed_lines"] == [{"path": "-proj/s.jsonl", "count": 1}]

@@ -22,6 +22,16 @@ GUARANTEES:
   writes every bundle with `stream.write_bundle` after `stream.defects` is
   empty, and writes `<out>/_summary.json` with counts, link bases, depth,
   defects and rejections.
+- `audit(root)` = `discover.scan`: `skipped` = kind name -> count for every file kind
+  discovery recognised and deliberately did not parse (`ARCHIVED_TRANSCRIPT`,
+  `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`, `FORKED_SKILL_SIDECAR`,
+  `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`); `unknown` = root-relative posix paths no
+  kind placed (T1152 A4).
+- `build` fills `Bundle.unhandled` (record key -> count, only keys outside `records.HANDLED`
+  and `records.IGNORED`) and `Bundle.malformed` (root-relative path -> unparsable line count)
+  for the ingest report (T1152 A4). The structural counters (`engagement_cycle`,
+  `fork_dropped_lines`, `dup_uuid_lines`, `synthetic_groups_dropped`, `tool_without_llm`,
+  `meta_unreadable`) stay in `stats`, not in `unhandled`: they are not record types.
 EXPECTS: a price snapshot (`Pricer`).
 FAILURE BEHAVIOR: cycle after the §4.5 rule or depth > 32 ->
   `BundleRejected(op_ids)` (D18); `run` records the rejection and continues.
@@ -32,6 +42,11 @@ KNOWN LIMITATIONS: llm_call timing is derived from record gaps; `ttft_ms`
   missing; compound Bash commands are not split (R-outline, deferred);
   cross-bundle copies (resumed sessions)
   repeat their events (events carry no occ_key).
+  A `.jsonl.gz` transcript is counted `ARCHIVED_TRANSCRIPT` and not read: a session
+  whose only copy is compressed is missing from the store until a stage parses it.
+  `fork_dropped_lines` are the inherited parent seed of a fork (the parent owns them);
+  `engagement_cycle` re-parents an engagement that sits in a cycle (container placement and
+  span only); `synthetic_groups_dropped` are `<synthetic>` groups with zero usage.
 """
 
 from __future__ import annotations
@@ -133,6 +148,15 @@ def build_bundle(ref: BundleRef, pricer: Pricer) -> tuple[Bundle, Counter]:
         n_malformed=sum(t.n_malformed for t in transcripts),
     )
     stats = Counter(leaves.stats)
+    unhandled: Counter = Counter()
+    malformed: dict[str, int] = {}
+    for t in transcripts:
+        unhandled.update(t.unhandled)
+        if t.n_malformed:
+            malformed[t.path.relative_to(lay.root).as_posix()] = t.n_malformed
+        for key, count in t.unhandled.items():
+            stats[f"unhandled:{key}"] += count
+    bundle.unhandled, bundle.malformed = dict(unhandled), malformed
     stats["engagement_cycle"] += moved
     stats["project_derived"] += not cwd_present
     stats["dup_uuid_lines"] += sum(t.n_dup_uuid for t in transcripts)
@@ -148,7 +172,10 @@ class ClaudeAdapter:
         return discover.discover(root)
 
     def audit(self, root: Path) -> Audit:
-        return Audit({}, ())  # discovery has no skipped or unknown file kinds
+        scan = discover.scan(root)
+        skipped = {kind.value: n for kind, n in scan.skipped.items()}
+        unknown = tuple(p.relative_to(root).as_posix() for p in scan.unknown)
+        return Audit(skipped, unknown)
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle:
         return build_bundle(ref, pricer)[0]

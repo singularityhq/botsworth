@@ -808,3 +808,32 @@ reported rather than dropped:
 Rejected: silently skipping a file discovery cannot place (the pre-T1152 behaviour, which hid the journals); guessing
 a kind from a filename or a record shape (a wrong parse poisons cost, turns and ownership, and the guess is
 invisible in the report).
+
+### D60 addendum — the Claude Code kinds and record types (T1152 stage 4a)
+
+The Claude Code projects root holds more than transcripts (`~/.claude/projects`, real root 2026-11-17). Every file
+kind is named; `discover.scan` classifies each file once, in this fixed order, and the ingest report's `skipped`
+counts the kinds it does not parse:
+
+| kind | file | why not parsed |
+|---|---|---|
+| `MAIN` | `<proj>/<sid>.jsonl` | parsed: the session's main transcript |
+| `SUBAGENT` | `<proj>/<sid>/subagents/agent-*.jsonl` | parsed: an agent transcript of the bundle |
+| `AGENT_META` | `<proj>/<sid>/subagents/agent-*.meta.json` | parsed by `build` (spawn depth, fork flag), not a transcript |
+| `ARCHIVED_TRANSCRIPT` | any `*.jsonl.gz` (main or agent) | **gap, not a decision**: a gzip copy of a whole transcript, and no plain sibling exists on the real root (4253 files). A session whose only copy is compressed is missing from the store; parsing it is a later change |
+| `TOOL_RESULT_SPILL` | `<proj>/<sid>/tool-results/**` | spilled tool output text (`txt`, `pdf`, `jpg`, `json`): D39, the store holds no tool output; tool time and exit code come from `toolUseResult` in the transcript |
+| `TITLE_SIDECAR` | `<proj>/<sid>/custom-title.json` | duplicates the transcript's last `custom-title` record (185 of 185 files); the title comes from that record |
+| `CCR_TIP` | `<proj>/<sid>/ccr-tip.json` | an event id and an update time; no usage, cost or turn boundary |
+| `CLASSIFIER_LOG` | `<proj>/<sid>/auto-mode-classifier-error.txt` | an HTTP error and a context comparison written by the auto-mode classifier; no measure |
+| `WORKFLOW_SIDECAR` | `<proj>/<sid>/workflows/**`, `<proj>/<sid>/subagents/workflows/**` | a workflow's script and its `launched`/`failed` journal; the agents it spawns write their own `subagents/agent-*.jsonl` |
+| `FORKED_SKILL_SIDECAR` | `<proj>/<sid>/subagents/agent-*.forked-skill*.json` | a skill name label for a forked skill run; skill attribution comes from the records (D15) |
+| `PROJECT_SIDECAR` | `<proj>/bridge-pointer.json`, `<proj>/.session-aliases` | a desktop-bridge pointer and a project-folder alias line; the project comes from the first `cwd` (D10), else the decoded folder |
+| `UNKNOWN` | anything else | reported by path, never opened |
+
+Record types are the second closed set (`adapters/claude/records.py`): `HANDLED` is modelled (`assistant`, `user`,
+`queue-operation`, `custom-title`, `ai-title`, `summary`, `system/compact_boundary`, `attachment/queued_command`),
+`IGNORED` names every other type seen in the window with its reason (the reason text is the decision record; the
+notable ones: `api-request` is the call-start line for 86.8% of calls under the clock rule but carries no usage;
+`cost-state` is Claude's own total, not a source; `system/turn_duration` is not read because turn time comes from the
+clock rule), and anything else is counted in `unhandled_record_types`. On the 2026-11-17 window (6364 files) the
+observed set is 23 top-level types, 7 `system` subtypes and 42 `attachment` subtypes; all are in one of the two sets.
