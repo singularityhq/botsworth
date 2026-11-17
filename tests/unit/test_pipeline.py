@@ -11,7 +11,7 @@ import pytest
 from store_builders import B
 
 from botsworth import adapters, pipeline
-from botsworth.adapters import Audit, BundleRef, BundleRejected
+from botsworth.adapters import Audit, BundleRef, BundleRejected, Scan
 from botsworth.pricing import Pricer
 from botsworth.store import ingest
 
@@ -105,11 +105,9 @@ class FakeAdapter:
 
     provider = "codex"
 
-    def discover(self, root):
-        return [BundleRef(self.provider, p.stem, p.stem, (p,)) for p in sorted(Path(root).glob("*.txt"))]
-
-    def audit(self, root):
-        return Audit({}, ())
+    def scan(self, root):
+        refs = [BundleRef(self.provider, p.stem, p.stem, (p,)) for p in sorted(Path(root).glob("*.txt"))]
+        return Scan(refs, Audit({}, ()))
 
     def build(self, ref, pricer):
         text = ref.files[0].read_text()
@@ -345,11 +343,9 @@ class StampedAdapter:
     order: list[str] = []
     starts = {"old": 1_000, "mid": 2_000, "new": 3_000}
 
-    def discover(self, root):
-        return [BundleRef(self.provider, n, n, (Path(root) / f"{n}.jsonl",)) for n in self.order]
-
-    def audit(self, root):
-        return Audit({}, ())
+    def scan(self, root):
+        refs = [BundleRef(self.provider, n, n, (Path(root) / f"{n}.jsonl",)) for n in self.order]
+        return Scan(refs, Audit({}, ()))
 
     def build(self, ref, pricer):
         start = self.starts[ref.bundle_id]
@@ -473,6 +469,24 @@ def test_every_provider_entry_carries_the_audit_keys(tmp_path):
             rep["malformed_lines"],
         ) == ({}, [], {}, [])
     assert r["providers"]["omp"]["skip_reason"] == "root missing"
+
+
+def test_one_scan_per_provider_supplies_the_bundles_and_the_unknown_list(tmp_path, monkeypatch):
+    class Counting(FakeAdapter):
+        calls = 0
+
+        def scan(self, root):
+            Counting.calls += 1
+            return Scan(super().scan(root).refs, Audit({}, ("ghost.jsonl",)))
+
+    monkeypatch.setattr(adapters, "get", lambda p: Counting())
+    root = tmp_path / "codex"
+    root.mkdir()
+    (root / "a.txt").write_text("ok")
+    rep = pipeline.run(["codex"], {"codex": root}, db=tmp_path / "s.db")["providers"]["codex"]
+    assert (rep["discovered"], rep["rebuilt"]) == (1, 1)
+    assert rep["unknown"] == ["ghost.jsonl"]
+    assert Counting.calls == 1
 
 
 def test_omp_skipped_and_unknown_describe_the_whole_root_including_outside_the_window(tmp_path):

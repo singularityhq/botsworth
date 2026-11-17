@@ -24,12 +24,13 @@ GUARANTEES:
   `user_message`) carries an ask label; child-agent turns started by an agent
   message are exempt. An `answer` step exists on every completed (not
   interrupted) turn that has assistant text: its last say.
-- `audit(root)` = `discover.scan`: `skipped` = kind name -> count for every file kind
-  discovery recognised and deliberately did not parse under the Codex home's rollout trees
-  `sessions/**` and `archived_sessions/` (`V0_ROLLOUT`, `UNPARSEABLE_ROLLOUT`,
-  `SHADOWED_ROLLOUT`), plus `SESSION_INDEX`; `unknown` = root-relative posix paths under those
-  trees no kind placed (T1152 A4). The rest of the Codex home (config, credentials, sqlite
-  state, skills, logs) holds no rollout and is not scanned.
+- `scan(root)` = one `discover.scan` pass: `refs` = the bundles, `audit` = discovery's account of
+  the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
+  `skipped` = kind name -> count for every file kind discovery recognised and deliberately did not
+  parse under the Codex home's rollout trees `sessions/**` and `archived_sessions/` (`V0_ROLLOUT`,
+  `UNPARSEABLE_ROLLOUT`, `SHADOWED_ROLLOUT`), plus `SESSION_INDEX`; `unknown` = root-relative posix
+  paths under those trees no kind placed (T1152 A4). The rest of the Codex home (config,
+  credentials, sqlite state, skills, logs) holds no rollout and is not scanned.
 - `build_with_stats` returns per-bundle counters for reports: `Bundle.unhandled` is every record
   type outside `records.HANDLED` and `records.IGNORED` (path-free, summed over the bundle's
   files) and `Bundle.malformed` is provider-root-relative path -> unparsable line count.
@@ -52,7 +53,7 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
-from botsworth.adapters import Audit, BundleRef
+from botsworth.adapters import Audit, BundleRef, Scan, audit_of
 from botsworth.adapters.codex import discover as _discover
 from botsworth.adapters.codex import tree
 from botsworth.adapters.common.taxonomy import clip
@@ -119,15 +120,15 @@ def state_title(path: Path, thread_id: str) -> str | None:
 class CodexAdapter:
     provider = "codex"
 
+    def scan(self, root: Path) -> Scan:
+        found = _discover.scan(Path(root))
+        return Scan(found.refs, audit_of(Path(root), found.skipped, found.unknown))
+
     def discover(self, root: Path) -> Iterable[BundleRef]:
-        return _discover.scan(Path(root)).refs
+        return self.scan(root).refs
 
     def audit(self, root: Path) -> Audit:
-        root = Path(root)
-        scan = _discover.scan(root)
-        skipped = {kind.value: n for kind, n in scan.skipped.items()}
-        unknown = tuple(p.relative_to(root).as_posix() for p in scan.unknown)
-        return Audit(skipped, unknown)
+        return self.scan(root).audit
 
     def build_with_stats(self, ref: BundleRef, pricer: Pricer) -> tuple[Bundle, Counter]:
         parses = [tree.parse_file(Path(f), relpath(Path(f)), pricer) for f in ref.files]

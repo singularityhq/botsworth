@@ -42,8 +42,10 @@ GUARANTEES:
   span; turns carry their file's segments clipped to the turn. start/end =
   first/last segment bound. No cross-file union.
 - Each source file's `ts_list` = the sorted timestamps of its records (DM-40).
-- `audit(root)` = `discover.scan`: `skipped` = kind name -> count (NOT_TRANSCRIPT, JOURNAL),
-  `unknown` = root-relative posix paths discovery could not classify (T1152 design A2).
+- `scan(root)` = one `discover.scan` pass: `refs` = the bundles, `audit` = discovery's account of
+  the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
+  `skipped` = kind name -> count (NOT_TRANSCRIPT, JOURNAL), `unknown` = root-relative posix paths
+  discovery could not classify or read (T1152 design A2).
 - `build` fills `Bundle.unhandled` (record type -> count, only types outside HANDLED and IGNORED; the
   structural counters `toolResult_without_call` / `async_result_unmatched` stay in `stats`), and
   `Bundle.malformed` (root-relative path -> unparsable line count) for the ingest report (T1152 A4).
@@ -87,7 +89,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from botsworth import pointer
-from botsworth.adapters import Audit, BundleRef
+from botsworth.adapters import Audit, BundleRef, Scan, audit_of
 from botsworth.adapters.common.commands import command_key, command_norm, count_tests
 from botsworth.adapters.common.taxonomy import effect_of
 from botsworth.adapters.omp import discover as _discover
@@ -660,14 +662,15 @@ def build_with_stats(ref: BundleRef) -> tuple[Bundle, Counter]:
 class OmpAdapter:
     provider = PROVIDER
 
+    def scan(self, root: Path) -> Scan:
+        found = _discover.scan(root)
+        return Scan(found.refs, audit_of(root, found.skipped, found.unknown))
+
     def discover(self, root: Path):
-        return _discover.discover(root)
+        return self.scan(root).refs
 
     def audit(self, root: Path) -> Audit:
-        scan = _discover.scan(root)
-        skipped = {kind.value: n for kind, n in scan.skipped.items()}
-        unknown = tuple(p.relative_to(root).as_posix() for p in scan.unknown)
-        return Audit(skipped, unknown)
+        return self.scan(root).audit
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle:
         return build_with_stats(ref)[0]

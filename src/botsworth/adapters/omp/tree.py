@@ -7,9 +7,11 @@ GUARANTEES:
   second source.
 - A child whose header carries `parentSession` must have it end with the
   layout owner's components relative to the sessions root
-  (`<proj>/<name>.jsonl` or `<proj>/<name>/<sub>.jsonl`); a different tail
-  raises `BundleRejected("parentSession mismatch <child>")`. A header without
-  `parentSession` (CHILD_LEGACY) gets no check.
+  (`<proj>/<name>.jsonl`, `<proj>/<name>/<sub>.jsonl`, or deeper: the owner is
+  compared at any depth); a different tail raises
+  `BundleRejected("parentSession mismatch <child>")`. A header without
+  `parentSession` (CHILD_LEGACY) gets no check; a `parentSession` that is not
+  a string raises `BundleRejected("parentSession not a string <child>")`.
 - The cause call is recorded evidence only:
   `id`   — exactly one `task` toolResult of the parent lists the child stem in
            `details.results[].id` or `details.progress[].id`; the same stem
@@ -62,7 +64,7 @@ def _whole_token(stem: str, text: str) -> bool:
 
 def _name_evidence(fp: FileFacts, stem: str, child_ms: int | None) -> ToolFacts | None:
     if child_ms is None:
-        return None
+        return None  # FALLBACK-OK: T1152 design A3 — a child with no header time has no `name` evidence
     matches: list[ToolFacts] = []
     for tc in fp.tools.values():
         if tc.name != "eval":
@@ -72,27 +74,32 @@ def _name_evidence(fp: FileFacts, stem: str, child_ms: int | None) -> ToolFacts 
             continue
         started = tc.start_ms if tc.start_ms is not None else tc.issued_ms
         if started is None or started >= child_ms:
+            # FALLBACK-OK: T1152 design A3 — no start time, or not before the child header: no cause
             continue
         result = json.dumps((tc.result or {}).get("content"))
         if _whole_token(stem, args) or _whole_token(stem, result):
             matches.append(tc)
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) != 1:
+        return None  # FALLBACK-OK: T1152 design A3 — `name` needs exactly one matching eval call
+    return matches[0]
 
 
 def _check_parent_session(child: Path, root: Path, fp: FileFacts) -> None:
     ps = fp.header.get("parentSession")
     if ps is None:
         return  # CHILD_LEGACY: 7 real files carry no parentSession (T1152 design A1)
+    if not isinstance(ps, str):
+        raise BundleRejected(f"parentSession not a string {child.relative_to(root).as_posix()}", [str(child)])
     owner = child.parent.parent / f"{child.parent.name}.jsonl"
     owner_parts = owner.relative_to(root).parts
-    assert 2 <= len(owner_parts) <= 3, owner_parts
-    parts = Path(ps).parts if isinstance(ps, str) else ()
+    assert len(owner_parts) >= 2, owner_parts
+    parts = Path(ps).parts
     if parts[-len(owner_parts) :] != owner_parts:
         raise BundleRejected(f"parentSession mismatch {child.relative_to(root).as_posix()}", [str(child)])
 
 
 def _cause(fp: FileFacts, cfp: FileFacts, stem: str) -> tuple[str | None, LinkBasis]:
-    calls = fp.task_children.get(stem, ())
+    calls = fp.task_children.get(stem, ())  # FALLBACK-OK: T1152 design A3 — unlisted stem: no id evidence
     if len(calls) > 1:
         raise BundleRejected(f"child listed by two task calls {stem}", sorted(calls))
     if calls:

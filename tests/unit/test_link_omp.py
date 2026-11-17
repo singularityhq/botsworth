@@ -9,8 +9,10 @@ import pytest
 
 from botsworth import pipeline
 from botsworth.adapters import BundleRejected, get
+from botsworth.adapters.omp import records
 from botsworth.adapters.omp.adapter import build_with_stats
 from botsworth.adapters.omp.records import IGNORED
+from botsworth.adapters.omp.tree import link_files
 
 T = 1_790_263_073_972  # epoch ms
 ADAPTER = get("omp")
@@ -212,6 +214,38 @@ def test_parent_session_tail_mismatch_rejects(tmp_path):
     child_file(main, "Kid", T + 100, parent="/elsewhere/machine/sessions/-proj/other.jsonl")
     with pytest.raises(BundleRejected, match="parentSession mismatch -proj/s/Kid.jsonl"):
         build(root)
+
+
+def test_parent_session_check_holds_a_four_level_chain(tmp_path):
+    root = tmp_path / "sessions"
+    main = main_file(root, [user(T)])
+    a = child_file(main, "A", T + 10)
+    b = child_file(a, "B", T + 20)
+    child_file(b, "C", T + 30)
+    eng = engagements(build(root))
+    assert sorted(eng) == ["A", "B", "C"]
+    assert [eng[n].spawn_depth for n in ("A", "B", "C")] == [1, 2, 3]
+    assert {eng[n].parent for n in ("A", "B", "C")} == {"omp/S/session/-"}
+
+
+def test_parent_session_that_is_not_a_string_rejects(tmp_path):
+    root = tmp_path / "sessions"
+    main = main_file(root, [user(T)], ms=T)
+    write(
+        main.with_suffix("") / "Kid.jsonl",
+        [{"type": "session", "version": 3, "id": "Kid", "timestamp": iso(T + 100), "parentSession": 5}],
+    )
+    with pytest.raises(BundleRejected, match="parentSession not a string -proj/s/Kid.jsonl"):
+        build(root)
+
+
+def test_unreached_member_rejects(tmp_path):
+    root = tmp_path / "sessions"
+    main = main_file(root, [user(T)])
+    orphan = write(main.with_suffix("") / "sub" / "Leaf.jsonl", [header("Leaf", T + 100), user(T + 101)])
+    facts = {p: records.parse(records.read_file(p), p) for p in (main, orphan)}
+    with pytest.raises(BundleRejected, match="unreached member"):
+        link_files(main, facts)
 
 
 def test_legacy_child_without_parent_session_links_by_layout(tmp_path):

@@ -125,8 +125,11 @@ The UI opens on the last 7 days. To find your most expensive sessions, choose "A
 click the Cost column.
 
 If none of the provider folders exist, ingest still succeeds. It prints one JSON object, and each provider in it
-reports `"discovered":0` and `"skipped":"root missing"`. `botsworth sessions --table` then shows `total: 0`. Check
-the folder names under [Supported providers](#supported-providers).
+carries `"skip_reason":"root missing"` with `"discovered":0` and empty `skipped`, `unknown`,
+`unhandled_record_types` and `malformed_lines`. `skipped` counts the files discovery recognised and deliberately
+did not parse, by kind; `unknown` names the files it could not classify. Both describe the whole root, also under
+`--since`. `botsworth sessions --table` then shows `total: 0`. Check the folder names under
+[Supported providers](#supported-providers).
 
 ## Command line
 

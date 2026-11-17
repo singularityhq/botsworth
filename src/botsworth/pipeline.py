@@ -76,12 +76,13 @@ GUARANTEES:
   rebuilt, unchanged, rejected: [{bundle_id, reason}], unreadable: [{path, error}], skipped,
   unknown, unhandled_record_types, malformed_lines}}, store: IngestResult.to_dict(), ms: {...}}`.
   `skipped` is discovery's `{kind: count}` of files it recognised and deliberately did not parse
-  (adapter `audit`; empty when discovery has no kinds), `unknown` the root-relative posix paths it could
-  not classify, `unhandled_record_types` the sum of `Bundle.unhandled` over the bundles rebuilt in this
+  (adapter `scan().audit`; empty when discovery has no kinds), `unknown` the root-relative posix paths it
+  could not classify, `unhandled_record_types` the sum of `Bundle.unhandled` over the bundles rebuilt in this
   run (an unchanged bundle is not re-read), and `malformed_lines` `[{path, count}]` over the same
   bundles (path relative to the provider root). `skipped` and `unknown` describe the whole root even
-  with `--since` (discovery scans the root, not the window). A provider whose root is missing carries
-  `skip_reason: "root missing"` and empty values for the four.
+  with `--since` (discovery scans the root, not the window). A provider is scanned once per run, and its
+  bundles and both audit keys come from that one scan (`adapters.Adapter.scan`). A provider whose root is
+  missing carries `skip_reason: "root missing"` and empty values for the four.
 - `progress` (optional, D57) is called with one dict per step, in order after the lock is taken:
   `start {mode, store}` (`store` is the resolved `<db>`, never `<db>.rebuild`),
   `provider {provider, root, skipped}` for a provider whose root is missing,
@@ -359,12 +360,12 @@ def _run(
             _tell(progress, "scanning", provider=provider)
             root = root_of[provider].expanduser()
             adapter = adapters.get(provider)
-            refs = list(adapter.discover(root))
-            audit = adapter.audit(root)
+            scan = adapter.scan(root)
             ms["discover"] += (time.perf_counter() - t) * 1000
             rep = report[provider]
-            rep["skipped"] = dict(audit.skipped)
-            rep["unknown"] = list(audit.unknown)
+            rep["skipped"] = dict(scan.audit.skipped)
+            rep["unknown"] = list(scan.audit.unknown)
+            refs = scan.refs
             states = {ref.bundle_id: unit_state(ref, root, rep) for ref in refs}
             kept = [ref for ref in refs if states[ref.bundle_id] == "kept"]
             n_outside = sum(st == "outside" for st in states.values())

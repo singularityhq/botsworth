@@ -22,11 +22,12 @@ GUARANTEES:
   writes every bundle with `stream.write_bundle` after `stream.defects` is
   empty, and writes `<out>/_summary.json` with counts, link bases, depth,
   defects and rejections.
-- `audit(root)` = `discover.scan`: `skipped` = kind name -> count for every file kind
-  discovery recognised and deliberately did not parse (`ARCHIVED_TRANSCRIPT`,
-  `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`, `FORKED_SKILL_SIDECAR`,
-  `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`); `unknown` = root-relative posix paths no
-  kind placed (T1152 A4).
+- `scan(root)` = one `discover.scan` pass: `refs` = the bundles, `audit` = discovery's account of
+  the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
+  `skipped` = kind name -> count for every file kind discovery recognised and deliberately did not
+  parse (`ARCHIVED_TRANSCRIPT`, `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`,
+  `FORKED_SKILL_SIDECAR`, `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`); `unknown` =
+  root-relative posix paths no kind placed (T1152 A4).
 - `build` fills `Bundle.unhandled` (record key -> count, only keys outside `records.HANDLED`
   and `records.IGNORED`) and `Bundle.malformed` (root-relative path -> unparsable line count)
   for the ingest report (T1152 A4). The structural counters (`engagement_cycle`,
@@ -61,7 +62,7 @@ from collections import Counter
 from pathlib import Path
 
 from botsworth import stream
-from botsworth.adapters import Audit, BundleRef, BundleRejected
+from botsworth.adapters import Audit, BundleRef, BundleRejected, Scan, audit_of
 from botsworth.adapters.claude import attribution, calls, discover, events, steps, tree
 from botsworth.adapters.claude.attribution import Transcript
 from botsworth.adapters.claude.records import ts_ms
@@ -168,14 +169,15 @@ def build_bundle(ref: BundleRef, pricer: Pricer) -> tuple[Bundle, Counter]:
 class ClaudeAdapter:
     provider = PROVIDER
 
+    def scan(self, root: Path) -> Scan:
+        found = discover.scan(root)
+        return Scan(found.refs, audit_of(root, found.skipped, found.unknown))
+
     def discover(self, root: Path):
-        return discover.discover(root)
+        return self.scan(root).refs
 
     def audit(self, root: Path) -> Audit:
-        scan = discover.scan(root)
-        skipped = {kind.value: n for kind, n in scan.skipped.items()}
-        unknown = tuple(p.relative_to(root).as_posix() for p in scan.unknown)
-        return Audit(skipped, unknown)
+        return self.scan(root).audit
 
     def build(self, ref: BundleRef, pricer: Pricer) -> Bundle:
         return build_bundle(ref, pricer)[0]

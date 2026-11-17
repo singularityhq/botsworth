@@ -2,11 +2,15 @@
 
 GUARANTEES:
 - `Adapter` is the protocol every provider adapter implements: `provider`,
-  `discover(root)` -> `BundleRef`s, `audit(root)` -> `Audit`, `build(ref, pricer)` -> `Bundle` (pure:
-  files in, canonical records out). `audit(root)` is discovery's own account of the files it saw and did
-  not parse: `skipped` (kind name -> count) and `unknown` (root-relative posix paths discovery could not
-  classify). It scans the whole root, independent of any ingest window. An adapter whose discovery has no
-  file kinds returns `Audit({}, ())`.
+  `scan(root)` -> `Scan`, `discover(root)` -> `BundleRef`s, `audit(root)` -> `Audit`, `build(ref, pricer)` ->
+  `Bundle` (pure: files in, canonical records out). `scan(root)` is discovery's one pass over the root:
+  `refs` are the bundles it found and `audit` is its own account of the files it saw and did not parse —
+  `skipped` (kind name -> count) and `unknown` (root-relative posix paths discovery could not classify).
+  It scans the whole root, independent of any ingest window. An adapter whose discovery has no file kinds
+  returns an empty `Audit`.
+- `discover(root)` is `scan(root).refs` and `audit(root)` is `scan(root).audit`: both are thin wrappers, so
+  a caller that needs the bundles and the audit of one run calls `scan` once (the files are read once and a
+  file cannot change between two scans).
 - `get(provider)` returns the adapter object `ADAPTER` from
   `botsworth.adapters.<package>.adapter` (`PACKAGES` maps provider -> package).
 - `session_start_ms(ref)` is the first top-level `timestamp` (ISO string or epoch ms) among the first
@@ -24,7 +28,7 @@ from __future__ import annotations
 
 import importlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -52,6 +56,23 @@ class Audit:
 
     skipped: dict[str, int]
     unknown: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Scan:
+    """One adapter's discovery result: the bundles it found and its account of the files it did not parse."""
+
+    refs: list[BundleRef]
+    audit: Audit
+
+
+def audit_of(root: Path, skipped: Mapping[str, int], unknown: Iterable[Path]) -> Audit:
+    """The `Audit` of a provider's own `scan`: kind name -> count, and root-relative posix unknown paths."""
+    root = Path(root)
+    return Audit(
+        {str(kind): count for kind, count in skipped.items()},
+        tuple(path.relative_to(root).as_posix() for path in unknown),
+    )
 
 
 PEEK_LINES = 200
@@ -89,6 +110,8 @@ class BundleRejected(ValueError):
 
 class Adapter(Protocol):
     provider: str
+
+    def scan(self, root: Path) -> Scan: ...
 
     def discover(self, root: Path) -> Iterable[BundleRef]: ...
 

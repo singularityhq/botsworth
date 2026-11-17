@@ -19,8 +19,10 @@ GUARANTEES:
   UNKNOWN path (never parsed, never fatal). Refs are ordered by (header
   timestamp, path).
 EXPECTS: `root` is omp's sessions directory (`pointer.DEFAULT_ROOTS["omp"]`).
-FAILURE BEHAVIOR: none for file content; a file is classified, never rejected.
-  A header without a `timestamp` sorts first (as before).
+FAILURE BEHAVIOR: none for file content; a file is classified, never rejected. An unreadable `.jsonl`
+  (`open` raises `OSError`, for example permission denied) is UNKNOWN and named in the report like any
+  other file discovery cannot place (T1152 design A2, D59): the run continues. A header without a
+  `timestamp` sorts first (as before).
 DOES NOT: parse records beyond the first two; link children to causes; judge
   `parentSession` against the layout (stage 2, `tree.py`).
 """
@@ -85,7 +87,11 @@ def _header(records: list[dict]) -> dict | None:
 def _classify(path: Path, root: Path) -> tuple[FileKind, dict | None]:
     if not path.name.endswith(".jsonl"):
         return FileKind.NOT_TRANSCRIPT, None
-    records = _probe(path)
+    try:
+        records = _probe(path)
+    except OSError:
+        # FALLBACK-OK: T1152 design A2 — an unreadable file is reported as unknown, never dropped or fatal
+        return FileKind.UNKNOWN, None
     header = _header(records)
     depth = len(path.relative_to(root).parts)
     if header is not None:

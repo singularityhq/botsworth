@@ -1,6 +1,7 @@
 """omp discovery: every file gets one kind, and bundle membership follows kinds (T1152 design A2)."""
 
 import json
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -67,7 +68,7 @@ def test_audit_names_skipped_kinds_and_unknown_paths():
     }
 
 
-def test_non_transcript_kinds_are_counted_and_never_opened(monkeypatch):
+def test_probe_is_not_called_for_non_transcript_kinds(monkeypatch):
     opened = []
     real = discover._probe
 
@@ -142,6 +143,38 @@ def test_conflicting_second_header_rejects_the_bundle(tmp_path):
     (ref,) = discover.scan(root).refs
     with pytest.raises(ValueError, match="conflicting session header"):
         ADAPTER.build(ref, None)
+
+
+def test_repeated_session_header_with_the_same_id_is_accepted(tmp_path):
+    root = tmp_path / "sessions"
+    header = {"type": "session", "version": 3, "id": "A", "timestamp": iso(1_790_263_073_972)}
+    write(root / "-proj" / "s.jsonl", [{"type": "title", "title": "t"}, header, dict(header)])
+    (ref,) = discover.scan(root).refs
+    assert ADAPTER.build(ref, None).session_id == "A"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+def test_unreadable_file_is_named_unknown_and_the_run_completes(tmp_path, monkeypatch):
+    monkeypatch.setattr(pipeline, "LIVE_WINDOW_MS", -3_600_000)
+    root = tmp_path / "sessions"
+    main = write(
+        root / "-proj" / "s.jsonl",
+        [
+            {"type": "title", "title": "t"},
+            {"type": "session", "version": 3, "id": "S", "timestamp": iso(1_790_263_073_972), "cwd": "/proj"},
+        ],
+    )
+    secret = write(
+        main.with_suffix("") / "Secret.jsonl",
+        [
+            {"type": "title", "title": "s"},
+            {"type": "session", "version": 3, "id": "Secret", "timestamp": iso(1_790_263_073_973)},
+        ],
+    )
+    secret.chmod(0)
+    rep = pipeline.run(["omp"], {"omp": root}, db=tmp_path / "s.db")["providers"]["omp"]
+    assert rep["unknown"] == ["-proj/s/Secret.jsonl"]
+    assert (rep["discovered"], rep["rebuilt"], rep["rejected"]) == (1, 1, [])
 
 
 def test_end_to_end_session_with_changes_jsonl_ingests(tmp_path, monkeypatch):
