@@ -10,7 +10,7 @@ export function call(id: string, o: Partial<CallRow> & { sec?: number } = {}): C
   return {
     type: 'call', id: `${S}/llm/${id}`, cost_usd: 0.01, cost_lower_bound: false, n_unpriced: 0, depth: 0,
     start_ms: at(sec), end_ms: at(sec + 5), dur_ms: 5000, time_prov: 'present', model: 'claude-opus-5-5',
-    tok: { in: 1, cache_read: 0, cache_write: 0, out: 1, reasoning: null, total: 100 }, ttft_ms: null, stop_reason: null, error_kind: null,
+    tok: { in: 1, cache_read: 0, cache_write: 0, cache_write_5m: null, cache_write_1h: null, out: 1, reasoning: null, total: 100 }, context_tokens: null, ttft_ms: null, stop_reason: null, error_kind: null,
     is_final: false, steps: [], ...rest,
   }
 }

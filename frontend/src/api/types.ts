@@ -333,10 +333,13 @@ export interface CallRow extends Money {
     in: number | null
     cache_read: number | null
     cache_write: number | null
+    cache_write_5m: number | null
+    cache_write_1h: number | null
     out: number | null
     reasoning: number | null
     total: number | null
   }
+  context_tokens: number | null
   ttft_ms: number | null
   stop_reason: string | null
   error_kind: string | null

@@ -26,10 +26,13 @@
         "in": 100,
         "cache_read": 900000,
         "cache_write": 1000,
+        "cache_write_5m": 700,
+        "cache_write_1h": 300,
         "out": 2000,
         "reasoning": null,
         "total": 903100
       },
+      "context_tokens": 901100,
       "ttft_ms": 800,
       "stop_reason": "tool_use",
       "error_kind": null,

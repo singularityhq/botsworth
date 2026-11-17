@@ -155,7 +155,8 @@ def _call(conn: sqlite3.Connection, o: sqlite3.Row) -> wire.CallDetail:
         speed_tok_s=speed,
         speed_basis=basis,
         sections=_sections(conn, o),
-        **_own(row, ("type",)),
+        # the detail's one context_tokens key comes from the op above
+        **_own(row, ("type", "context_tokens")),
     )
 
 

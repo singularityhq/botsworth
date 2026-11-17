@@ -28,7 +28,7 @@ SPLIT = {"parts"}
 STRETCH = {"start_ms", "end_ms", "dur_ms", "state", "substate", "turn", "next_turn", "running"}
 CALL = MONEY | {
     "type", "id", "depth", "start_ms", "end_ms", "dur_ms", "time_prov", "model", "tok", "ttft_ms",
-    "stop_reason", "error_kind", "is_final", "steps",
+    "stop_reason", "error_kind", "is_final", "steps", "context_tokens",
 }  # fmt: skip
 TOOL = {
     "type", "id", "depth", "step_id", "tool_name", "verb", "summary", "target", "command", "command_src",
@@ -100,7 +100,7 @@ def test_rows_shape(base):
     kinds = {r["type"]: r for r in body["rows"]}
     assert set(kinds) == {"call", "agent", "gap"}
     assert set(kinds["call"]) == CALL and set(kinds["call"]["tok"]) == {
-        "in", "cache_read", "cache_write", "out", "reasoning", "total",
+        "in", "cache_read", "cache_write", "cache_write_5m", "cache_write_1h", "out", "reasoning", "total",
     }  # fmt: skip
     assert set(kinds["agent"]) == AGENT
     assert set(kinds["agent"]["runs"][0]) == {"engagement", "agent_name", "start_ms", "end_ms", "wall_ms"}

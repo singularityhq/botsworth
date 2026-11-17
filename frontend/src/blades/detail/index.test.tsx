@@ -30,7 +30,7 @@ const TURNS: TurnList = {
   ],
 }
 
-const C1 = call('c1', { sec: 0, cost_usd: 1.2, steps: [{ step_id: 's1', verb: 'say', summary: 'Running the tests now', snippet: '' }], tok: { in: 120, cache_read: 5000, cache_write: null, out: 800, reasoning: null, total: 5920 }, stop_reason: 'tool_use' })
+const C1 = call('c1', { sec: 0, cost_usd: 1.2, steps: [{ step_id: 's1', verb: 'say', summary: 'Running the tests now', snippet: '' }], tok: { in: 120, cache_read: 5000, cache_write: null, cache_write_5m: null, cache_write_1h: null, out: 800, reasoning: null, total: 5920 }, stop_reason: 'tool_use' })
 const T1 = tool('t1', { sec: 10, summary: 'npm test', tool_name: 'Bash', verb: 'run', command_src: 'src://cmd1', exit_code: 2, status: 'exit:2', failed: true, result_bytes: 11_264, start_ms: at(10), dur_ms: 4000 })
 const RD = tool('rd', { sec: 12, tool_name: 'Read', verb: 'read', summary: 'Read the module', target: 'src/a.ts', command: null, command_src: null, file_path: 'src/a.ts', result_bytes: 0 })
 const AG = agent('ag', { sec: 20, cost_usd: 3.28, agent_names: ['auth-readiness'], n_rows: 2, run_ms: 780_000 })
@@ -57,7 +57,7 @@ function callDetail(c: ReturnType<typeof call>, sections: CallDetail['sections']
   void _t
   return {
     freshness: FRESH, kind: 'call', position: { session: S, turn: T(1), display_id: 'T1', row: { type: 'call', id: c.id }, depth: 0 }, turn_cost_usd: 25,
-    cost_in_usd: null, cost_out_usd: null, cost_cache_read_usd: null, cost_cache_write_usd: null, cost_basis: null, context_tokens: null, speed_tok_s: null,
+    cost_in_usd: null, cost_out_usd: null, cost_cache_read_usd: null, cost_cache_write_usd: null, cost_basis: null, speed_tok_s: null,
     speed_basis: 'present', sections, ...row, ...o,
   }
 }
@@ -405,8 +405,8 @@ describe('agent (DET-30 to DET-34)', () => {
   })
 
   it('each call row shows its time and tokens and ends in a chevron, so it reads as a link', async () => {
-    const top = call('k1', { depth: 1, cost_usd: 1.5, dur_ms: 125_000, tok: { in: null, cache_read: null, cache_write: null, out: null, reasoning: null, total: 212_000 }, steps: [{ step_id: 'k1', verb: 'say', summary: 'Call 1', snippet: '' }] })
-    const none = call('k2', { depth: 1, cost_usd: 0.5, dur_ms: null, tok: { in: null, cache_read: null, cache_write: null, out: null, reasoning: null, total: null }, steps: [{ step_id: 'k2', verb: 'say', summary: 'Call 2', snippet: '' }] })
+    const top = call('k1', { depth: 1, cost_usd: 1.5, dur_ms: 125_000, tok: { in: null, cache_read: null, cache_write: null, cache_write_5m: null, cache_write_1h: null, out: null, reasoning: null, total: 212_000 }, steps: [{ step_id: 'k1', verb: 'say', summary: 'Call 1', snippet: '' }] })
+    const none = call('k2', { depth: 1, cost_usd: 0.5, dur_ms: null, tok: { in: null, cache_read: null, cache_write: null, cache_write_5m: null, cache_write_1h: null, out: null, reasoning: null, total: null }, steps: [{ step_id: 'k2', verb: 'say', summary: 'Call 2', snippet: '' }] })
     serve({ details: { ...DETAILS, [AG.id]: { ...agentDetail(), top_calls: [top, none] } } })
     mount(`t=1&step=${encodeURIComponent(AG.id)}`)
     const rows = await ui.findAllByRole('button', { name: /^\$\d/ })

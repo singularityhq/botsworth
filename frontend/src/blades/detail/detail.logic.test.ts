@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentDetail, CallDetail, GapRow, NextTurn } from '../../api/types'
+import type { AgentDetail, CallDetail, CallRow, GapRow, NextTurn } from '../../api/types'
 import { call } from '../turn/testRows'
 import {
-  callsLedger, charCount, clampOf, costCaption, countLines, fmtBytes, gapBasis, gapCaption, imageLine, limitInference, outputView,
-  planCall, prettyJson, senderOf, share, speedTokS, splitImages, splitLines, startsTurnLine, stepKind, thinkingState, tokenLine, toolStatus,
-  ttftText,
+  cacheWriteTiers, callsLedger, charCount, clampOf, contextTokensLine, costCaption, costSplitLine, countLines, fmtBytes, gapBasis,
+  gapCaption, imageLine, limitInference, outputView, planCall, prettyJson, senderOf, share, speedTokS, splitImages, splitLines,
+  startsTurnLine, stepKind, thinkingState, tokenLine, toolStatus, ttftText,
 } from './detail.logic'
 
-const tok = (o: Partial<ReturnType<typeof call>['tok']> = {}) => ({ in: 10, cache_read: 20, cache_write: 30, out: 40, reasoning: null, total: 100, ...o })
+const tok = (o: Partial<CallRow['tok']> = {}) => ({ in: 10, cache_read: 20, cache_write: 30, cache_write_5m: 10, cache_write_1h: 20, out: 40, reasoning: null, total: 100, ...o })
 const t = (o: Partial<Parameters<typeof toolStatus>[0]> = {}) => ({ exit_code: null, interrupted: false, status: null, failed: false, is_error: false, ...o })
 
 describe('the tool status (DET-20, D38 L8)', () => {
@@ -43,6 +43,25 @@ describe('the token line (DET-12)', () => {
     const line = tokenLine(tok({ reasoning: 512, cache_write: 0 }))
     expect(line.map((p) => p.label)).toEqual(['in', 'cache read', 'cache write', 'out', 'reasoning'])
     expect(line.find((p) => p.label === 'cache write')!.value).toBe(0)
+  })
+})
+
+describe('the call hero numbers (T1148)', () => {
+  it('shows the context count with the token formatter, and hides a missing one', () => {
+    expect(contextTokensLine(904_000)).toBe('context 904k tokens')
+    expect(contextTokensLine(0)).toBe('context 0 tokens')
+    expect(contextTokensLine(null)).toBeNull()
+  })
+  it('lists priced cost parts in order and drops nulls', () => {
+    expect(costSplitLine({ cost_in_usd: 0.1, cost_out_usd: 0.2, cost_cache_read_usd: null, cost_cache_write_usd: 0.03 })).toEqual([
+      { label: 'in', usd: 0.1 }, { label: 'out', usd: 0.2 }, { label: 'cache write', usd: 0.03 },
+    ])
+  })
+  it('shows the cache-write tiers only when a tier wrote tokens', () => {
+    expect(cacheWriteTiers({ cache_write_5m: 1000, cache_write_1h: 23_400 })).toBe('(5 m 1k · 1 h 23.4k)')
+    expect(cacheWriteTiers({ cache_write_5m: 2000, cache_write_1h: null })).toBe('(5 m 2k)')
+    expect(cacheWriteTiers({ cache_write_5m: 0, cache_write_1h: 0 })).toBeNull()
+    expect(cacheWriteTiers({ cache_write_5m: null, cache_write_1h: null })).toBeNull()
   })
 })
 

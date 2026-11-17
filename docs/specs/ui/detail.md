@@ -28,6 +28,7 @@ DET-10 — Hero (TURN-R §5; R3-proto): the call's cost as the display figure (3
 DET-11 — Strip (one 14 px line, 16 px gaps): the full P4 model mark (SYS-41); `timer` model time + "model time"; "N tok/s out" when output tokens and model time are both > 0 (DM-47); "first token Ns" only when `ttft_ms` exists (DM-37, omp); `coins` tokens; "stop <stop_reason>" (ink3) when present.
 
 DET-12 — Token line (14 px ink3, figures mono ink2; TURN-R §5): "in N · cache read N · cache write N · out N", plus "reasoning N" when `reasoning_tok` exists (Codex). A null figure is left out of the line.
+DET-12a — Under the token line: "context N tokens" and, once the op detail arrives, "in $a · out $b · cache read $c · cache write $d (5 m X · 1 h Y)", the tier counts shown only when a tier wrote tokens; money is tabular and tokens use the standard token formatter.
 
 DET-13 — Sections, in the call's content order (R3-proto; TURN-R §5):
 - **Thinking** (`brain`, 14/600): one well per thinking block, prose (SYS-19), clamped to 3 lines with "Show all · N lines" (struct, `chevron-right` rotating). States: DET-63 (Codex encrypted), DET-64 (empty or redacted);

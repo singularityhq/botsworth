@@ -531,8 +531,10 @@ API-22 — `GET /api/turns/{turn}/rows?from_ms=&to_ms=` [new] returns `TurnRows`
 ```ts
 interface CallRow extends Money { type: 'call'; id: string; depth: number; start_ms: number; end_ms: number;
   dur_ms: number | null; time_prov: Provenance; model: string | null;
-  tok: { in: number|null; cache_read: number|null; cache_write: number|null; out: number|null;
-         reasoning: number|null; total: number|null };
+  tok: { in: number|null; cache_read: number|null; cache_write: number|null;
+         cache_write_5m: number|null; cache_write_1h: number|null;
+         out: number|null; reasoning: number|null; total: number|null };
+  context_tokens: number | null;
   ttft_ms: number | null; stop_reason: string | null; error_kind: string | null; is_final: boolean;
   steps: { step_id: string; verb: 'think'|'say'|'answer'; summary: string; snippet: string }[] }  // TRN-31 name
 interface ToolRow { type: 'tool'; id: string; depth: number; step_id: string | null; tool_name: string | null;

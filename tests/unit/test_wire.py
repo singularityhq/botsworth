@@ -145,6 +145,7 @@ SPEC_KEYS: dict[str, list[str]] = {
         "time_prov",
         "model",
         "tok",
+        "context_tokens",
         "ttft_ms",
         "stop_reason",
         "error_kind",
@@ -593,7 +594,9 @@ def test_every_wire_type_has_spec_keys():
     # a detail dataclass = its own keys, then the row type's keys without `type`
     for name, own in UNION_MEMBERS.items():
         row = {"CallDetail": "CallRow", "ToolDetail": "ToolRow", "AgentDetail": "AgentRow"}[name]
-        rest = [k for k in SPEC_KEYS[row] if k != "type" and not (name == "AgentDetail" and k == "runs")]
+        # context_tokens is declared on both CallDetail and CallRow; the detail's own key wins (T1148)
+        skip = set(own) | {"type"} | ({"runs"} if name == "AgentDetail" else set())
+        rest = [k for k in SPEC_KEYS[row] if k not in skip]
         assert _keys(getattr(wire, name)) == own + rest, name
 
 
@@ -650,6 +653,8 @@ def test_call_tok_uses_the_keyword_key():
         "in": 1,
         "cache_read": None,
         "cache_write": None,
+        "cache_write_5m": 4,
+        "cache_write_1h": None,
         "out": 2,
         "reasoning": None,
         "total": 3,

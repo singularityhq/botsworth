@@ -106,6 +106,34 @@ export function tokenLine(tok: CallRow['tok']): TokenPart[] {
   return all.flatMap(([label, value]) => (value === null ? [] : [{ label, value }]))
 }
 
+/** The hero's context count; null when the store has no context figure (T1148). */
+export function contextTokensLine(tokens: number | null): string | null {
+  return tokens === null ? null : `context ${fmt.tokens(tokens)} tokens`
+}
+
+export interface CostSplitPart {
+  label: string
+  usd: number
+}
+
+/** T1148: the priced parts of the call, in cost order; a part the store did not price is left out. */
+export function costSplitLine(
+  c: Pick<CallDetail, 'cost_in_usd' | 'cost_out_usd' | 'cost_cache_read_usd' | 'cost_cache_write_usd'>,
+): CostSplitPart[] {
+  const all: [string, number | null][] = [
+    ['in', c.cost_in_usd], ['out', c.cost_out_usd], ['cache read', c.cost_cache_read_usd], ['cache write', c.cost_cache_write_usd],
+  ]
+  return all.flatMap(([label, usd]) => (usd === null ? [] : [{ label, usd }]))
+}
+
+/** T1148: "(5 m X · 1 h Y)" when a cache-write tier wrote tokens; a null or empty tier is left out. */
+export function cacheWriteTiers(tok: Pick<CallRow['tok'], 'cache_write_5m' | 'cache_write_1h'>): string | null {
+  const parts: string[] = []
+  if (tok.cache_write_5m !== null && tok.cache_write_5m > 0) parts.push(`5 m ${fmt.tokens(tok.cache_write_5m)}`)
+  if (tok.cache_write_1h !== null && tok.cache_write_1h > 0) parts.push(`1 h ${fmt.tokens(tok.cache_write_1h)}`)
+  return parts.length > 0 ? `(${parts.join(' · ')})` : null
+}
+
 /** DET-11 (DM-47): output tokens per second of model time; "N tok/s out" only when both are above 0. The server's figure stands when it has one. */
 export function speedTokS(c: Pick<CallDetail, 'speed_tok_s' | 'tok' | 'dur_ms'>): number | null {
   if (c.speed_tok_s !== null && c.speed_tok_s > 0) return Math.round(c.speed_tok_s)

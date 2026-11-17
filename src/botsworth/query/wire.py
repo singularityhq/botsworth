@@ -607,6 +607,8 @@ Tok = TypedDict(
         "in": int | None,
         "cache_read": int | None,
         "cache_write": int | None,
+        "cache_write_5m": int | None,
+        "cache_write_1h": int | None,
         "out": int | None,
         "reasoning": int | None,
         "total": int | None,
@@ -636,6 +638,7 @@ class CallRow:
     time_prov: str
     model: str | None
     tok: Tok
+    context_tokens: int | None
     ttft_ms: int | None
     stop_reason: str | None
     error_kind: str | None

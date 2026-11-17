@@ -48,6 +48,18 @@ def money_sum(rows: list, kinds: tuple) -> float:
 # ── QRY-31 ───────────────────────────────────────────────────────────────────
 
 
+def test_call_rows_carry_context_and_cache_write_tiers(qstore):
+    rows = [r for r in rows_of(qstore, turn(SAGENTS, 0)).rows if isinstance(r, wire.CallRow)]
+    assert rows
+    with _conn(qstore) as conn:
+        for r in rows:
+            stored = conn.execute(
+                "SELECT context_tokens, cache_write_5m_tok, cache_write_1h_tok FROM ops WHERE op_id = ?",
+                (r.id,),
+            ).fetchone()
+            assert (r.context_tokens, r.tok["cache_write_5m"], r.tok["cache_write_1h"]) == tuple(stored)
+
+
 def test_calls_plus_agents_equal_turn_cost(qstore):
     seen_agent_turns = 0
     for t in main_turns(qstore):

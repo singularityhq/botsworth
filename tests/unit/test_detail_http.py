@@ -33,7 +33,7 @@ MONEY = {"cost_usd", "cost_lower_bound", "n_unpriced"}
 POSITION = {"session", "turn", "display_id", "row", "depth"}
 CALL_ROW = MONEY | {
     "id", "depth", "start_ms", "end_ms", "dur_ms", "time_prov", "model", "tok", "ttft_ms", "stop_reason",
-    "error_kind", "is_final", "steps",
+    "error_kind", "is_final", "steps", "context_tokens",
 }  # fmt: skip
 TOOL_ROW = {
     "id", "depth", "step_id", "tool_name", "verb", "summary", "target", "command", "command_src", "file_path",
@@ -115,7 +115,9 @@ def test_detail_shapes_per_kind(base, base2):
     assert set(call["freshness"]) == FRESHNESS and set(call["position"]) == POSITION
     assert set(call["position"]["row"]) == {"type", "id"}
     assert [set(s) for s in call["sections"]] == [{"part", "src", "snippet", "bytes", "row"}] * 5
-    assert set(call["tok"]) == {"in", "cache_read", "cache_write", "out", "reasoning", "total"}
+    assert set(call["tok"]) == {
+        "in", "cache_read", "cache_write", "cache_write_5m", "cache_write_1h", "out", "reasoning", "total",
+    }  # fmt: skip
 
     status, tool = get(base, f"/api/ops/{q(TOOL_BIG)}/detail")
     assert status == 200 and set(tool) == TOOL_DETAIL and tool["kind"] == "tool"
