@@ -1,27 +1,42 @@
 """CONTRACT: the omp file tree -> engagement links, and the bundle depth check.
 
 GUARANTEES:
-- `link_files(top, facts)` returns one `FileNode` per file, parents before
-  children. A child file is `<parent-stem>/<id>.jsonl`. Its cause, in order
-  (design §4.5, gated extract-omp rules):
-  `id`   — a `task` toolResult of the parent names the child in
-           `details.results[].id` or `details.progress[].id`;
-  `name` — else the latest `eval` call containing `agent(` that started
-           before the child's header and whose code or result text contains the
-           child's file stem;
-  `time-heuristic` — else the latest such `eval` call regardless of name;
-  `none` — else no cause (the engagement is parented to the session).
-  Files under the bundle that no walk reaches are linked with basis `none`.
+- `link_files(top, facts)` returns one `FileNode` per bundle member, parents
+  before children. A child file is `<owner-stem>/<child-stem>.jsonl` and its
+  parent file is the layout owner `<dir>.jsonl` (T1152 design A3), never a
+  second source.
+- A child whose header carries `parentSession` must have it end with the
+  layout owner's components relative to the sessions root
+  (`<proj>/<name>.jsonl` or `<proj>/<name>/<sub>.jsonl`); a different tail
+  raises `BundleRejected("parentSession mismatch <child>")`. A header without
+  `parentSession` (CHILD_LEGACY) gets no check.
+- The cause call is recorded evidence only:
+  `id`   — exactly one `task` toolResult of the parent lists the child stem in
+           `details.results[].id` or `details.progress[].id`; the same stem
+           listed by two different task calls raises
+           `BundleRejected("child listed by two task calls <stem>")`;
+  `name` — else exactly one `eval` call that contains `agent(` in its args,
+           contains the child stem as a whole token (a character outside
+           `[A-Za-z0-9_-]` on each side) in its args or result content, and
+           started before the child's header timestamp;
+  `none` — else no cause call (the engagement is parented to the session).
+  `time-heuristic` is never produced; `LinkBasis.TIME_HEURISTIC` stays in
+  `model.py` for stores written before T1152.
+- A bundle member the walk does not reach raises
+  `BundleRejected("unreached member <path>")`: discovery only makes a child a
+  member through its layout owner, so an unreached member is a bug.
 - `spawn_depth` = number of engagement hops from the main transcript.
 - `check_depth(ops)` returns op depth by op_id (session = 0) and raises
   `BundleRejected` on a parent cycle or depth > 32 (D18).
-EXPECTS: `facts` holds a parsed `FileFacts` for every bundle file.
-DOES NOT: build ops; read files.
+EXPECTS: `facts` holds a parsed `FileFacts` for every bundle member; `top` is
+  the main transcript at `<root>/<proj>/<name>.jsonl`.
+DOES NOT: build ops; read files, the environment or the clock.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,52 +56,71 @@ class FileNode:
     spawn_depth: int
 
 
-def _eval_spawns(fp: FileFacts, child_ms: int | None) -> list[ToolFacts]:
-    return [
-        tc
-        for tc in fp.tools.values()
-        if tc.name == "eval"
-        and "agent(" in json.dumps(tc.args)
-        and (tc.start_ms or tc.issued_ms or 0) <= (child_ms or 0)  # FALLBACK-OK: extract-omp gated rule
-    ]
+def _whole_token(stem: str, text: str) -> bool:
+    return re.search(rf"(?<![A-Za-z0-9_-]){re.escape(stem)}(?![A-Za-z0-9_-])", text) is not None
 
 
-def _started(tc: ToolFacts) -> int:
-    return tc.start_ms or tc.issued_ms or 0  # FALLBACK-OK: extract-omp gated rule, latest-before
+def _name_evidence(fp: FileFacts, stem: str, child_ms: int | None) -> ToolFacts | None:
+    if child_ms is None:
+        return None
+    matches: list[ToolFacts] = []
+    for tc in fp.tools.values():
+        if tc.name != "eval":
+            continue
+        args = json.dumps(tc.args)
+        if "agent(" not in args:
+            continue
+        started = tc.start_ms if tc.start_ms is not None else tc.issued_ms
+        if started is None or started >= child_ms:
+            continue
+        result = json.dumps((tc.result or {}).get("content"))
+        if _whole_token(stem, args) or _whole_token(stem, result):
+            matches.append(tc)
+    return matches[0] if len(matches) == 1 else None
+
+
+def _check_parent_session(child: Path, root: Path, fp: FileFacts) -> None:
+    ps = fp.header.get("parentSession")
+    if ps is None:
+        return  # CHILD_LEGACY: 7 real files carry no parentSession (T1152 design A1)
+    owner = child.parent.parent / f"{child.parent.name}.jsonl"
+    owner_parts = owner.relative_to(root).parts
+    assert 2 <= len(owner_parts) <= 3, owner_parts
+    parts = Path(ps).parts if isinstance(ps, str) else ()
+    if parts[-len(owner_parts) :] != owner_parts:
+        raise BundleRejected(f"parentSession mismatch {child.relative_to(root).as_posix()}", [str(child)])
+
+
+def _cause(fp: FileFacts, cfp: FileFacts, stem: str) -> tuple[str | None, LinkBasis]:
+    calls = fp.task_children.get(stem, ())
+    if len(calls) > 1:
+        raise BundleRejected(f"child listed by two task calls {stem}", sorted(calls))
+    if calls:
+        return next(iter(calls)), LinkBasis.ID
+    ev = _name_evidence(fp, stem, iso_ms(cfp.header.get("timestamp")))
+    if ev is not None:
+        return ev.call_id, LinkBasis.NAME
+    return None, LinkBasis.NONE
 
 
 def link_files(top: Path, facts: dict[Path, FileFacts]) -> list[FileNode]:
+    root = top.parent.parent
     nodes = [FileNode(top, None, None, None, 0)]
     queue = [nodes[0]]
     while queue:
         node = queue.pop(0)
         fp = facts[node.path]
         child_dir = node.path.with_suffix("")
-        children = sorted(p for p in facts if p.parent == child_dir)
-        for cp in children:
-            cid = fp.task_children.get(cp.stem)
-            basis = LinkBasis.ID
-            if cid is None:
-                child_ms = iso_ms(facts[cp].header.get("timestamp"))
-                evals = _eval_spawns(fp, child_ms)
-                named = [
-                    tc
-                    for tc in evals
-                    if cp.stem in json.dumps(tc.args) + json.dumps((tc.result or {}).get("content"))
-                ]
-                if named:
-                    cid, basis = max(named, key=_started).call_id, LinkBasis.NAME
-                elif evals and child_ms is not None:
-                    cid, basis = max(evals, key=_started).call_id, LinkBasis.TIME_HEURISTIC
-                else:
-                    basis = LinkBasis.NONE
+        for cp in sorted(p for p in facts if p.parent == child_dir):
+            _check_parent_session(cp, root, facts[cp])
+            cid, basis = _cause(fp, facts[cp], cp.stem)
             child = FileNode(cp, node.path, cid, basis.value, node.spawn_depth + 1)
             nodes.append(child)
             queue.append(child)
     reached = {n.path for n in nodes}
     for p in sorted(facts):
         if p not in reached:
-            nodes.append(FileNode(p, top, None, LinkBasis.NONE.value, 1))
+            raise BundleRejected(f"unreached member {p}", [str(p)])
     return nodes
 
 

@@ -12,8 +12,13 @@ GUARANTEES:
   record timestamps (min/max) and the first in file order, every `toolCall` keyed by `toolCallId` with its
   `tool_execution_start` time and paired `toolResult` (paired by id only),
   async jobs matched to the launching call (`details.async.jobId`, task
-  `progress[].id`), task child ids from `results[].id`/`progress[].id`, and the
-  count of record types it does not model (`unhandled`).
+  `progress[].id`), task child ids from `results[].id`/`progress[].id` with
+  every task call that lists them, and `unhandled`: the count of record types
+  outside `HANDLED` and `IGNORED`.
+- The record-type set is closed (T1152 design A3): `HANDLED` is modelled,
+  `IGNORED` names each type dropped on purpose with its reason and is neither
+  modelled nor counted, and any other type is counted in `unhandled` (never
+  fatal, never guessed).
 - Tool timing: start = `tool_execution_start.data.startedAt`, end = the
   toolResult *record* timestamp (the message timestamp runs up to 0.8 s before
   startedAt; gated clock fix). No start record -> start = the issuing
@@ -52,6 +57,21 @@ from pathlib import Path
 from typing import Any
 
 HANDLED = frozenset({"session", "title", "message", "model_usage", "custom", "custom_message", "compaction"})
+
+# Types the adapter reads and deliberately drops, with the reason. Handled and
+# ignored types are a closed set; anything else is counted in `unhandled`.
+IGNORED: dict[str, str] = {
+    "model_change": "calls carry their own model fields; no effect on cost, tokens or turns",
+    "thinking_level_change": "no effect on turns, context tokens or cost",
+    "session_init": "subagent start marker: no usage or cost; its task text is not read",
+    "title_change": "the session title comes from `title` records only",
+    "credential_pin": "account label only; calls carry their own credentialId",
+    "ttsr_injection": "injected text with no usage; the next record is a message",
+    "reset_boundary": "marks /clear: pre-reset messages stay in the file and their cost counts",
+    "branch_summary": "marks an abandoned path: no turn boundary, later messages still count",
+    "service_tier_change": "reported usage.cost is copied as is; no effect on cost",
+    "mode_change": "no effect on turns, context tokens or cost",
+}
 
 # (provider, credentialId) -> plus-until epoch ms (None = no observed end); see CONTRACT.
 PLUS_UNTIL_529 = 1790856670000  # 2026-10-01T12:11:10Z, last plus window of identity 529daac4
@@ -146,7 +166,7 @@ class FileFacts:
     last_ms: int | None
     first_line_ms: int | None  # D23: the first timestamp in file order
     tools: dict[str, ToolFacts]
-    task_children: dict[str, str]  # child id (file stem) -> task toolCallId
+    task_children: dict[str, set[str]]  # child id (file stem) -> the task toolCallIds listing it
     unhandled: Counter
 
 
@@ -157,7 +177,7 @@ def parse(fl: FileLines, path: Path) -> FileFacts:
     first = last = first_line = None
     tools: dict[str, ToolFacts] = {}
     starts: dict[str, int | None] = {}
-    task_children: dict[str, str] = {}
+    task_children: dict[str, set[str]] = {}
     job_tool: dict[str, str] = {}
     unhandled: Counter = Counter()
     for ln, r in fl.records:
@@ -196,7 +216,7 @@ def parse(fl: FileLines, path: Path) -> FileFacts:
                     unhandled["async_result_unmatched"] += 1
                 else:
                     tc.jobs.append(as_int(job.get("durationMs")))
-        elif t not in HANDLED:
+        elif t not in HANDLED and t not in IGNORED:
             unhandled[str(t)] += 1
     if header is None:
         raise ValueError(f"no session header: {path}")
@@ -216,7 +236,7 @@ def _result(m, ln, ts, tools, starts, task_children, job_tool, unhandled) -> Non
         for key in ("results", "progress"):
             for e in det.get(key) or []:
                 if isinstance(e, dict) and isinstance(e.get("id"), str):
-                    task_children.setdefault(e["id"], cid)
+                    task_children.setdefault(e["id"], set()).add(cid)
                     if key == "progress":
                         job_tool[e["id"]] = cid
     a = det.get("async")

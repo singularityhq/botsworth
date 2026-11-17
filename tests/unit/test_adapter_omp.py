@@ -178,7 +178,7 @@ def test_last_text_in_turn_is_answer_earlier_is_say(tmp_path):
     assert [s.verb for s in b.steps] == ["say", "answer", "answer"]
 
 
-def test_child_links_by_id_name_time_and_none(tmp_path):
+def test_child_links_by_id_name_and_none(tmp_path):
     root = tmp_path / "sessions"
     top = root / "-proj/s.jsonl"
     write(
@@ -223,7 +223,7 @@ def test_child_links_by_id_name_time_and_none(tmp_path):
     assert {k: (o.caused_by_basis, o.caused_by) for k, o in eng.items()} == {
         "Kid": ("id", "omp/S/tool_call/t"),
         "Named": ("name", "omp/S/tool_call/n"),
-        "Other": ("time-heuristic", "omp/S/tool_call/q"),
+        "Other": ("none", None),
         "Early": ("none", None),
     }
     assert eng["Early"].parent == "omp/S/session/-" and eng["Kid"].parent == "omp/S/tool_call/t"

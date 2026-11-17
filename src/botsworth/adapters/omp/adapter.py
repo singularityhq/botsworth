@@ -4,8 +4,11 @@ GUARANTEES:
 - Pure: files in, `Bundle` out; source files are opened read-only.
 - Tree: session -> turn -> llm_call -> tool_call; a child transcript is an
   engagement whose parent and `caused_by` is the causing tool_call (links per
-  `tree.link_files`, `caused_by_basis` id|name|time-heuristic|none; `none` ->
-  parent = session). Depth > 32 or a cycle -> `BundleRejected` (D18).
+  `tree.link_files`, `caused_by_basis` id|name|none; `none` -> parent =
+  session). A row written before T1152 keeps `time-heuristic`. Depth > 32, a
+  cycle, a `parentSession` that disagrees with the layout owner, a child
+  listed by two task calls, or an unreached member -> `BundleRejected` (D18,
+  T1152 design A3).
 - Turns: a non-steering `user` message or a `skill-prompt` custom message
   starts a turn; steering users, tool results, `irc:incoming` and other
   context records are interior. Activity before the first boundary gets a
@@ -63,6 +66,9 @@ KNOWN LIMITATIONS: `eval` run steps carry no `command_norm/command_key`
   (JS code, not a shell command; accepted by Kai 2026-10-12). Async job
   durations are deferred: no canonical field in V1, launch duration only.
   Messaging resumes (`irc:incoming`) are not engagements.
+  After a `/clear` (`reset_boundary` record) the cost total includes pre-reset
+  spend that omp's own UI excludes; the adapter has no reset filter by design
+  (T1152 design A3).
   Account keys map omp ChatGPT credentials to a plan only (`records`
   CONTRACT); that they are the Codex CLI's accounts is not verified.
 """
