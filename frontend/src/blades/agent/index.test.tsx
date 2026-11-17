@@ -95,29 +95,29 @@ function serve(o: Opts = {}) {
   return calls
 }
 
-function AgentSlot() {
+function AgentSlot({ compact = false }: { compact?: boolean }) {
   const url = useUrlState()
-  return url.ag.length > 0 ? <AgentBlade width={1004} compact={false} index={0} /> : null
+  return url.ag.length > 0 ? <AgentBlade width={compact ? 400 : 1004} compact={compact} index={0} /> : null
 }
 
-function Harness({ keys, focus, withTurn = false, withDetail = false }: { keys: readonly string[]; focus: string; withTurn?: boolean; withDetail?: boolean }) {
+function Harness({ keys, focus, withTurn = false, withDetail = false, compact = false }: { keys: readonly string[]; focus: string; withTurn?: boolean; withDetail?: boolean; compact?: boolean }) {
   useGlobalKeys({ bladeKeys: keys, focusKey: focus, setFocusIndex: () => {}, closeRightmost: () => {}, togglePalette: () => {} })
   return (
     <>
       {withTurn ? <TurnBlade width={400} compact /> : null}
-      <AgentSlot />
+      <AgentSlot compact={compact} />
       {withDetail ? <DetailBlade width={1004} compact={false} /> : null}
       <StatusHost sessionOpen />
     </>
   )
 }
 
-function mount(query: string, o: { keys?: readonly string[]; withTurn?: boolean; withDetail?: boolean } = {}) {
+function mount(query: string, o: { keys?: readonly string[]; withTurn?: boolean; withDetail?: boolean; compact?: boolean } = {}) {
   window.history.replaceState(null, '', `/?s=${encodeURIComponent(S)}&t=2&${query}`)
   return render(
     <CrumbProvider>
       <StatusProvider>
-        <Harness keys={o.keys ?? ['turn', 'agent:0']} focus="agent:0" withTurn={o.withTurn} withDetail={o.withDetail} />
+        <Harness keys={o.keys ?? ['turn', 'agent:0']} focus="agent:0" withTurn={o.withTurn} withDetail={o.withDetail} compact={o.compact} />
       </StatusProvider>
     </CrumbProvider>,
   )
@@ -178,6 +178,15 @@ describe('the agent blade (AGT-1)', () => {
     const token = within(callRow).getByText('100')
     fireEvent.pointerEnter(token.parentElement!)
     expect((await screen.findByRole('tooltip')).textContent).toMatch(/ctx 4\.1k/)
+  })
+
+  it('at the 400 px parent width draws two-line compact rows that still open the detail', async () => {
+    serve()
+    mount('ag=e0', { compact: true })
+    const row = (await screen.findByText('Nested call')).closest('[data-row-id]') as HTMLElement
+    expect(row.style.height).toBe('62px') // TRN-1 compact row height
+    fireEvent.click(row)
+    expect([params().get('ag'), params().get('step'), params().get('detail')]).toEqual(['e0', KID.id, '1'])
   })
 
   it('sums the loaded rows in the header when no parent agent row is available', async () => {

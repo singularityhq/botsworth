@@ -21,6 +21,8 @@ import { GapRowTurn } from '../turn/GapRowTurn'
 import { activeMeasure, type Item, BAND_PAGE, buildNodes } from '../turn/rowList.logic'
 import { toolNamesOfCalls } from '../turn/rowName'
 import type { RowEnv } from '../turn/rowKit'
+import type { ScrollRequest } from '../turn/RowList'
+import { CompactList } from '../turn/TurnCompact'
 import { ledgerGrid, maxByMeasure, ROW_H } from '../turn/turn.logic'
 import { ToolRowView } from '../turn/ToolRow'
 import { moveCursor, paging, rowNav, runLinks, selectedRowId, statsFromRows } from './agent.logic'
@@ -55,8 +57,10 @@ function RowsLoader({ engagement, offset, onState }: { engagement: string; offse
   return null
 }
 
+const NO_AGENTS: ReadonlySet<string> = new Set()
+const COMPACT_SCROLL: ScrollRequest = { n: 0, mode: 'nearest' }
+
 function AgentBody({ width, compact, index, engagement }: { width: number; compact: boolean; index: number; engagement: string }) {
-  void compact
   const url = useUrlState()
   const nav = useNav()
   const tz = useBrowserZone()
@@ -189,6 +193,26 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
           {parentRow ? null : <span>{fmt.count(stats.rows)} rows loaded</span>}
         </div>
       </div>
+      {compact && error === null && !loading ? (
+        // At the 400 px parent width the ledger's columns overlap; use the turn blade's two-line compact rows (TRN-1).
+        <div className="flex min-h-0 flex-1 flex-col border-t border-hair">
+          <CompactList
+            items={items}
+            tz={tz}
+            cursorId={cursorId}
+            toolNames={toolNames}
+            openAgents={NO_AGENTS}
+            firstTurnIsHuman
+            scroll={COMPACT_SCROLL}
+            onOpen={open}
+            onUnfold={() => {}}
+            onShowAll={() => {}}
+            onBandMore={() => {}}
+            onBandRetry={() => {}}
+          />
+          {page.hasMore ? <ShowMore n={page.more} onMore={() => setAsked((n) => n + 1)} /> : null}
+        </div>
+      ) : (
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
         {error ? (
           <ErrorCard noun="the agent's rows" message={error.message ?? undefined /* FALLBACK-OK: SYS-56 (no server message: the card's title stands alone) */} onRetry={error.retry} />
@@ -205,6 +229,7 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
         )}
         {error === null && !loading && page.hasMore ? <ShowMore n={page.more} onMore={() => setAsked((n) => n + 1)} /> : null}
       </div>
+      )}
       {Array.from({ length: asked }, (_, i) => (
         <RowsLoader key={`${engagement}@${i * BAND_PAGE}`} engagement={engagement} offset={i * BAND_PAGE} onState={onState} />
       ))}
