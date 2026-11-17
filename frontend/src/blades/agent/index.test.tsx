@@ -189,6 +189,16 @@ describe('the agent blade (AGT-1)', () => {
     expect([params().get('ag'), params().get('step'), params().get('detail')]).toEqual(['e0', KID.id, '1'])
   })
 
+  it('at the 400 px parent width scrolls the selected row into view', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => tool(`m${i}`, { depth: 1, sec: 220 + i, summary: `Step ${i}` }))
+    serve({ rows: many, total: many.length })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(124)
+    mount(`ag=e0&step=${encodeURIComponent(many[9].id)}&detail=1`, { compact: true })
+    await screen.findByText('Step 9')
+    const box = screen.getByLabelText('Rows of the turn')
+    await waitFor(() => expect(box.scrollTop).toBeGreaterThan(0))
+  })
+
   it('sums the loaded rows in the header when no parent agent row is available', async () => {
     serve()
     mount('ag=e0')

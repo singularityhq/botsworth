@@ -58,7 +58,6 @@ function RowsLoader({ engagement, offset, onState }: { engagement: string; offse
 }
 
 const NO_AGENTS: ReadonlySet<string> = new Set()
-const COMPACT_SCROLL: ScrollRequest = { n: 0, mode: 'nearest' }
 
 function AgentBody({ width, compact, index, engagement }: { width: number; compact: boolean; index: number; engagement: string }) {
   const url = useUrlState()
@@ -103,6 +102,8 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
   const ids = useMemo(() => nodes.map((n) => n.id), [nodes])
   const selected = selectedRowId(rows, url, index)
   const cursorId = localCursor !== null && ids.includes(localCursor) ? localCursor : selected
+  // TRN-54: each new cursor position is a new scroll request, so the selected row is in view when the blade opens compressed.
+  const compactScroll = useMemo<ScrollRequest>(() => ({ n: cursorId === null ? 0 : ids.indexOf(cursorId) + 1, mode: 'nearest' }), [ids, cursorId])
   const stats = useMemo(() => statsFromRows(rows), [rows])
   const figures = parentRow
     ? { cost: parentRow.cost_usd, calls: parentRow.n_llm_calls, tools: parentRow.n_tool_calls, tokens: parentRow.tok_total, runMs: parentRow.run_ms }
@@ -203,7 +204,7 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
             toolNames={toolNames}
             openAgents={NO_AGENTS}
             firstTurnIsHuman
-            scroll={COMPACT_SCROLL}
+            scroll={compactScroll}
             onOpen={open}
             onUnfold={() => {}}
             onShowAll={() => {}}
