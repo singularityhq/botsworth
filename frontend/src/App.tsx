@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PaletteHost } from './blades/explorer/palette'
+import { AgentBlade } from './blades/agent'
 import { DetailBlade } from './blades/detail'
 import { ExplorerBlade } from './blades/explorer'
 import { ScopeReviewBlade } from './blades/review'
 import { SessionBlade } from './blades/session'
 import { TurnBlade } from './blades/turn'
 import { useNav } from './state/nav'
-import { useUrlState } from './state/url'
+import { useUrlState, type BladeLevel } from './state/url'
 import { BladeStrip, type BladeSpec } from './shell/BladeStrip'
-import { bladeKeys, focusAfterChange, type BladeKey } from './shell/blades'
+import { bladeKeys, focusAfterChange, parseBladeKey, type BladeKey } from './shell/blades'
 import { CrumbProvider } from './shell/CrumbProvider'
 import { StatusHost, StatusProvider } from './blades/shared/status'
 import { useGlobalKeys } from './shell/keys'
@@ -18,11 +19,13 @@ import { useStoreStatus } from './shell/useStoreStatus'
 import { Banner } from './ui/Banner'
 import { lazy, Suspense } from 'react'
 
-const BLADES: Record<BladeKey, { label: string; Cmp: (p: { width: number; compact: boolean }) => React.ReactNode }> = {
+type BladeProps = { width: number; compact: boolean; index: number }
+const BLADES: Record<BladeLevel, { label: string; Cmp: (p: BladeProps) => React.ReactNode }> = {
   explorer: { label: 'Sessions', Cmp: ExplorerBlade },
   session: { label: 'Session', Cmp: SessionBlade },
   review: { label: 'Review', Cmp: ScopeReviewBlade },
   turn: { label: 'Turn', Cmp: TurnBlade },
+  agent: { label: 'Agent', Cmp: AgentBlade },
   detail: { label: 'Detail', Cmp: DetailBlade },
 }
 
@@ -52,8 +55,9 @@ function Shell() {
   const blades: BladeSpec[] = useMemo(
     () =>
       keysJoined.split('|').map((k) => {
-        const { label, Cmp } = BLADES[k as BladeKey]
-        return { key: k, label, render: (width: number, compact: boolean) => <Cmp width={width} compact={compact} /> }
+        const { level, index } = parseBladeKey(k)
+        const { label, Cmp } = BLADES[level]
+        return { key: k, label, render: (width: number, compact: boolean) => <Cmp width={width} compact={compact} index={index ?? 0} /> }
       }),
     [keysJoined],
   )

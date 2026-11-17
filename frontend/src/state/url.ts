@@ -47,6 +47,7 @@ export interface UrlState {
   sreal: boolean
   info: boolean
   // turn blade
+  ag: string[]
   t: number | null
   step: string | null
   view: ViewMode
@@ -81,6 +82,7 @@ export const DEFAULT_URL_STATE: UrlState = {
   sreal: false,
   info: false,
   t: null,
+  ag: [],
   step: null,
   view: 'ledger',
   order: null,
@@ -91,14 +93,14 @@ export const DEFAULT_URL_STATE: UrlState = {
   detail: false,
 }
 
-export type BladeLevel = 'explorer' | 'session' | 'review' | 'turn' | 'detail'
+export type BladeLevel = 'explorer' | 'session' | 'review' | 'turn' | 'agent' | 'detail'
 
 /** Parameters each blade owns; closing or reopening a blade resets them. `bars` outlives its blades. */
-export const LEVEL_PARAMS: Record<Exclude<BladeLevel, 'explorer'>, readonly (keyof UrlState)[]> = {
+export const LEVEL_PARAMS: Record<Exclude<BladeLevel, 'explorer' | 'agent'>, readonly (keyof UrlState)[]> = {
   // `review` is a blade-1 parameter: opening a session returns it to its default, and `s` and `review` are never both set (REV-21).
   session: ['s', 'find', 'range', 'over', 'sview', 'sreal', 'info', 'review'],
   review: [],
-  turn: ['t', 'step', 'view', 'order', 'real', 'zoom', 'thist', 'tinfo'],
+  turn: ['t', 'ag', 'step', 'view', 'order', 'real', 'zoom', 'thist', 'tinfo'],
   detail: ['detail'],
 }
 
@@ -134,7 +136,11 @@ function parsePeriod(p: URLSearchParams): Period {
  * so every blade parameter returns to its default.
  */
 export function normalizeUrlState(state: UrlState): UrlState {
-  if (state.s !== null) return state.review ? { ...state, review: false } : state // REV-21: `s` and `review` are never both set; the session wins
+  if (state.s !== null) {
+    // REV-21: `s` and `review` are never both set; the session wins. T1148: `ag` is a turn parameter.
+    const next = state.review ? { ...state, review: false } : state
+    return state.t === null && next.ag.length > 0 ? { ...next, ag: [] } : next
+  }
   const next = { ...state }
   for (const level of ['session', 'turn', 'detail'] as const) {
     for (const key of LEVEL_PARAMS[level]) if (key !== 'review') (next as Record<string, unknown>)[key] = DEFAULT_URL_STATE[key]
@@ -171,6 +177,7 @@ export function parseUrl(search: string): UrlState {
     sreal: p.get('sreal') === '1',
     info: p.get('info') === '1',
     t,
+    ag: unique((p.get('ag') ?? '').split(',')),
     step: p.get('step') || null,
     view: p.get('view') === 'waterfall' ? 'waterfall' : 'ledger',
     order: oneOf(p.get('order'), ['cost', 'duration'] as const),
@@ -213,6 +220,7 @@ export function serializeUrl(input: UrlState): string {
   if (u.sreal) p.set('sreal', '1')
   if (u.info) p.set('info', '1')
   if (u.t !== null) p.set('t', String(u.t))
+  if (u.ag.length > 0) p.set('ag', u.ag.join(','))
   if (u.step !== null) p.set('step', u.step)
   if (u.view !== 'ledger') p.set('view', u.view)
   if (u.order !== null) p.set('order', u.order)
@@ -229,7 +237,10 @@ export function openBlades(u: UrlState): BladeLevel[] {
   const out: BladeLevel[] = ['explorer']
   if (u.s !== null) out.push('session')
   else if (u.review) out.push('review')
-  if (u.s !== null && u.t !== null) out.push('turn')
+  if (u.s !== null && u.t !== null) {
+    out.push('turn')
+    for (let i = 0; i < u.ag.length; i++) out.push('agent')
+  }
   if (u.s !== null && u.detail) out.push('detail')
   return out
 }

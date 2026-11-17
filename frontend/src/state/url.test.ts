@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_URL_STATE, openBlades, parseUrl, serializeUrl, toScope, type UrlState } from './url'
+import { DEFAULT_URL_STATE, normalizeUrlState, openBlades, parseUrl, serializeUrl, toScope, type UrlState } from './url'
 
 /** Parse, then serialise: the canonical form of a query string. */
 const canon = (search: string) => serializeUrl(parseUrl(search))
@@ -216,5 +216,32 @@ describe('scope review blade (REV-21, EXP-74)', () => {
 
   it('drops turn blade parameters under a review, since there is no session', () => {
     expect(canon('review=1&t=3&detail=1&find=x')).toBe('review=1')
+  })
+})
+
+describe('agent blade URL state (T1148)', () => {
+  it('parses ag in order with duplicates and blanks removed, and round trips it', () => {
+    const u = parseUrl('s=a&t=2&ag=e1,e2,e1,,e3')
+    expect(u.ag).toEqual(['e1', 'e2', 'e3'])
+    expect(serializeUrl(u)).toBe('s=a&t=2&ag=e1%2Ce2%2Ce3')
+    expect(parseUrl(serializeUrl(u)).ag).toEqual(['e1', 'e2', 'e3'])
+  })
+
+  it('omits an empty ag', () => {
+    expect(parseUrl('s=a&t=2').ag).toEqual([])
+    expect(serializeUrl({ ...parseUrl('s=a&t=2'), ag: [] })).toBe('s=a&t=2')
+  })
+
+  it('drops ag without a turn', () => {
+    expect(parseUrl('s=a&ag=e1').ag).toEqual([])
+    expect(canon('s=a&ag=e1')).toBe('s=a')
+    expect(normalizeUrlState({ ...parseUrl('s=a'), ag: ['e1'] }).ag).toEqual([])
+  })
+
+  it('derives one agent blade per ag entry between turn and detail', () => {
+    expect(openBlades(parseUrl('s=a&t=2'))).toEqual(['explorer', 'session', 'turn'])
+    expect(openBlades(parseUrl('s=a&t=2&ag=e1'))).toEqual(['explorer', 'session', 'turn', 'agent'])
+    expect(openBlades(parseUrl('s=a&t=2&ag=e1,e2,e3'))).toEqual(['explorer', 'session', 'turn', 'agent', 'agent', 'agent'])
+    expect(openBlades(parseUrl('s=a&t=2&ag=e1&detail=1'))).toEqual(['explorer', 'session', 'turn', 'agent', 'detail'])
   })
 })

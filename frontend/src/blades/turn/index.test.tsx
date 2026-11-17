@@ -147,6 +147,23 @@ describe('opening a turn (TRN-1 to TRN-5, TRN-60)', () => {
     expect([params().get('step'), params().get('detail')]).toEqual([idOf('tool/a2'), '1'])
   })
 
+  it('opening a row or the message from the turn blade clears the agent blades (SYS-45)', async () => {
+    serve()
+    mount('t=1&ag=e0,e1')
+    expect(params().get('ag')).toBe('e0,e1')
+    fireEvent.click((await screen.findByText('Run the tests')).closest('[data-row-id]')!)
+    expect(params().get('ag')).toBeNull()
+    expect(params().get('detail')).toBe('1')
+  })
+
+  it('opening the turn message clears the agent blades (SYS-45)', async () => {
+    serve()
+    mount('t=1&ag=e0,e1')
+    fireEvent.click(await screen.findByRole('button', { name: 'first ask' }))
+    expect(params().get('ag')).toBeNull()
+    expect(params().get('step')).toBe(T(1))
+  })
+
   it('shows the error card for the rows and the figures, and Retry asks again', async () => {
     const calls = serve({ rowsFail: true })
     mount('t=1')

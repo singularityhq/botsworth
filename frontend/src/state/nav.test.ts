@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createNav } from './nav'
-import type { UrlEnv } from './url'
+import { parseUrl, type UrlEnv } from './url'
 
 interface Entry {
   how: 'push' | 'replace' | 'back'
@@ -276,5 +276,72 @@ describe('a turn opened over the session Review (REV-6, SES-10 [D56])', () => {
     nav.openBlade('turn', { t: 2 })
     nav.closeTo('session')
     expect(env.log.at(-1)!.how).toBe('back')
+  })
+})
+
+describe('agent blades (T1148)', () => {
+  it('openAgent from the turn pushes the first agent blade with the row as step', () => {
+    const env = fakeEnv('s=a&t=2')
+    const nav = createNav(env)
+    nav.openAgent(null, 'e0', { step: 'row0' })
+    expect(env.query()).toBe('s=a&t=2&ag=e0&step=row0')
+    expect(env.log.map((e) => e.how)).toEqual(['push'])
+  })
+
+  it('openAgent from blade 1 truncates the agents to its right and closes the detail', () => {
+    const env = fakeEnv('s=a&t=2&ag=e0,e1,e2&detail=1')
+    createNav(env).openAgent(1, 'eX')
+    const u = parseUrl(env.query())
+    expect(u.ag).toEqual(['e0', 'e1', 'eX'])
+    expect(u.detail).toBe(false)
+  })
+
+  it('openFromAgent truncates the agents to its right, then applies the patch', () => {
+    const env = fakeEnv('s=a&t=2&ag=e0,e1,e2')
+    const nav = createNav(env)
+    nav.openFromAgent(1, { step: 'r', detail: true })
+    const u = parseUrl(env.query())
+    expect(u.ag).toEqual(['e0', 'e1'])
+    expect([u.step, u.detail]).toEqual(['r', true])
+    expect(env.log.at(-1)!.how).toBe('push')
+  })
+
+  it('closeTo an agent key keeps that agent and drops the agents and detail to its right', () => {
+    const env = fakeEnv('s=a&t=2&ag=e0,e1,e2&detail=1')
+    createNav(env).closeTo('agent:1')
+    const u = parseUrl(env.query())
+    expect(u.ag).toEqual(['e0', 'e1'])
+    expect(u.detail).toBe(false)
+    expect(env.log.at(-1)!.how).toBe('replace')
+  })
+
+  it('closeTo the turn clears ag and the detail', () => {
+    const env = fakeEnv('s=a&t=2&ag=e0,e1&detail=1')
+    createNav(env).closeTo('turn')
+    expect(env.query()).toBe('s=a&t=2')
+  })
+
+  it('Back closes the rightmost agent blade after openAgent, one step at a time', () => {
+    const env = fakeEnv('s=a&t=2')
+    const nav = createNav(env)
+    nav.openAgent(null, 'e0')
+    nav.closeTo('turn')
+    expect(env.log.at(-1)!.how).toBe('back')
+    expect(env.query()).toBe('s=a&t=2')
+
+    nav.openAgent(null, 'e0')
+    nav.openAgent(0, 'e1')
+    nav.closeTo('agent:0')
+    expect(env.log.at(-1)!.how).toBe('back')
+    expect(parseUrl(env.query()).ag).toEqual(['e0'])
+  })
+
+  it('Back closes a detail opened from an agent blade', () => {
+    const env = fakeEnv('s=a&t=2&ag=e0')
+    const nav = createNav(env)
+    nav.openFromAgent(0, { step: 'r', detail: true })
+    nav.closeTo('agent:0')
+    expect(env.log.at(-1)!.how).toBe('back')
+    expect(parseUrl(env.query()).detail).toBe(false)
   })
 })

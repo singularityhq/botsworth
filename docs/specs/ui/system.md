@@ -319,7 +319,7 @@ SYS-47 — Reaching older blades (the maintainer 2026-10-12): by horizontal scro
 
 SYS-48 — Focus. Exactly one blade is focused. It carries a 1 px `--color-struct-line` frame and `--shadow-pane-focus`; others carry `--shadow-pane` and no frame (REVIEW-v4-detail §2.11; REVIEW-v4-turn-r2). A pointer press inside a blade focuses it. Opening an item from a parent blade closes every blade to its right first (SYS-45).
 
-SYS-49 — Breadcrumb (top bar). At blade 0 alone it reads "Sessions", 14/500 ink1, no box. With blades open: `Sessions › <session name> › <turn label> › <detail label>`; separators `chevron-right` 14 px ink3; ancestors ink3 (ink1 and underline on hover, struct on focus); the last crumb ink1 500, never amber; no pill, no border. Each crumb truncates at 44 characters with the full text in `title`. Clicking a crumb closes every blade to its right (EXP-R "Breadcrumb"; SYS-R appendix).
+SYS-49 — Breadcrumb (top bar). At blade 0 alone it reads "Sessions", 14/500 ink1, no box. With blades open: `Sessions › <session name> › <turn label> › <agent label> › <detail label>`, with one crumb per agent blade; separators `chevron-right` 14 px ink3; ancestors ink3 (ink1 and underline on hover, struct on focus); the last crumb ink1 500, never amber; no pill, no border. Each crumb truncates at 44 characters with the full text in `title`. Clicking a crumb closes every blade to its right (EXP-R "Breadcrumb"; SYS-R appendix).
 
 SYS-50 — Keys (global; EXP-R "Focus, hover, keyboard"; D33; core.js `keydown`). Keys other than ⌘K/Ctrl+K do nothing while a text field has focus, except Esc.
 

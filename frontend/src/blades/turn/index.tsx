@@ -147,15 +147,15 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
   const openRow = useCallback(
     (id: string) => {
       selfStep.current = id
-      if (url.detail) nav.replace({ step: id })
-      else nav.openBlade('detail', { step: id, detail: true })
+      if (url.detail) nav.replace({ step: id, ag: [] })
+      else nav.openBlade('detail', { step: id, detail: true, ag: [] })
     },
     [nav, url.detail],
   )
   const openMessage = useCallback(() => {
     if (turnOp === null) return
-    if (url.detail) nav.replace({ step: turnOp })
-    else nav.openBlade('detail', { step: turnOp, detail: true })
+    if (url.detail) nav.replace({ step: turnOp, ag: [] })
+    else nav.openBlade('detail', { step: turnOp, detail: true, ag: [] })
   }, [nav, turnOp, url.detail])
 
   // ---- turns: t / T, the buttons, and the j / k hand-off (TRN-50, TRN-53) ----
@@ -370,8 +370,8 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
       const hit: Hit = { row: plan.row, turn: turnOp, display_id: `T${ix}`, depth: 0, label: '', value: plan.durMs, start_ms: row ? rowStart(row) : null }
       const g = goPlan(hit, 'waits', ix, { current: { t: url.t, zoom: url.zoom, order: url.order, detail: url.detail }, rowInOrderedList: flat.some((n) => n.id === plan.row.id) })
       selfStep.current = plan.row.id
-      if (url.detail) nav.replace(g.patch)
-      else nav.openBlade('detail', g.patch)
+      if (url.detail) nav.replace({ ...g.patch, ag: [] })
+      else nav.openBlade('detail', { ...g.patch, ag: [] })
     },
     [turnOp, top, toast, ix, tz, nav, url.t, url.zoom, url.order, url.detail, flat],
   )

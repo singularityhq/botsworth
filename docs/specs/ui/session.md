@@ -30,7 +30,7 @@ Model terms (session, engagement, turn, llm_call, tool_call, step) are those of 
 
 ## 1. Blade stack and navigation (session → turn → detail)
 
-SES-1 — Drill-down. Opening a session from the explorer adds the session blade (blade 1). Opening a turn adds the turn blade (blade 2). Opening a row adds the detail blade (blade 3). Opening from a blade that is not the rightmost closes every blade to its right first (SYS-45; D33).
+SES-1 — Drill-down. Opening a session from the explorer adds the session blade (blade 1). Opening a turn adds the turn blade (blade 2). Opening a row adds the detail blade (blade 3). Opening from a blade that is not the rightmost closes every blade to its right first (SYS-45; D33). Opening an agent row adds an agent blade; an agent row inside an agent blade adds another agent blade to its right; any other row opens the detail blade to the right of the last agent blade (SYS-45).
 
 SES-2 — Blade strip (the maintainer 2026-10-12, binding; Azure-style continuous blades, Miller columns; the pattern itself is system.md's blade section, SYS-46; D38 L2). The blades form one horizontal strip:
 - every parent blade has one standard compressed width, **400 px**; the newest (rightmost) blade takes the rest of the stage, **minimum 640 px**;
@@ -85,6 +85,7 @@ SES-8 — URL state. The blades add these query parameters to the explorer's (EX
 | `sreal` | `1` (session Waterfall on real time) | folded | session |
 | `info` | `1` (session "Details" open) | closed | session |
 | `t` | the turn's `display_ix` | none (no turn blade) | turn |
+| `ag` | comma-separated engagement op ids, one per agent blade, left to right | empty (no agent blade) | turn |
 | `step` | row id (SES-9) | the turn's first row | turn |
 | `view` | `waterfall` | `ledger` | turn |
 | `order` | `cost`, `duration` | as it ran | turn |
