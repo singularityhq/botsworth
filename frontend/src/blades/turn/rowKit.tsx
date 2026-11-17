@@ -101,11 +101,16 @@ export function TimeCell({ ms, env, prov }: { ms: number | null; env: RowEnv; pr
   return <Duration ms={ms} ink={big ? 'ink1' : 'ink2'} className={big ? 'font-semibold' : ''} />
 }
 
-/** TRN-31: Tokens, `—` when a model call's tokens are null (S2 §5); blank for rows that have none by construction. */
-export function TokensCell({ value, env, call = false }: { value: number | null; env: RowEnv; call?: boolean }) {
-  if (value === null) return call ? <span className="fig text-ink3">—</span> : null
-  const big = env.measure === 'tokens' && isBig(value, env.max.tokens)
-  return <span className={`fig whitespace-nowrap ${big ? 'font-semibold text-ink1' : 'text-ink3'}`}>{fmt.tokens(value)}</span>
+/** TRN-31: Tokens, `—` when a model call's tokens are null (S2 §5); blank for rows that have none by construction. AGT-1 puts the call's context size on the tooltip. */
+export function TokensCell({ value, env, call = false, context = null }: { value: number | null; env: RowEnv; call?: boolean; context?: number | null }) {
+  let cell: React.ReactNode = null
+  if (value === null) {
+    if (call) cell = <span className="fig text-ink3">—</span>
+  } else {
+    const big = env.measure === 'tokens' && isBig(value, env.max.tokens)
+    cell = <span className={`fig whitespace-nowrap ${big ? 'font-semibold text-ink1' : 'text-ink3'}`}>{fmt.tokens(value)}</span>
+  }
+  return context === null ? cell : <Tooltip content={`ctx ${fmt.tokens(context)}`}>{cell}</Tooltip>
 }
 
 /** SYS-39: the measure bar in its 104 px track; the bar colour follows the measure (cost `--list-bar`, others ink2). */

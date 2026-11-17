@@ -25,7 +25,7 @@ export function CallRowView({ node, env, toolNames }: { node: RowNode; env: RowE
         bar: <BarCell row={r} env={env} value={valueFor(r, env.measure)} />,
         cost: <CostCell value={r.cost_usd} lowerBound={r.cost_lower_bound} nUnpriced={r.n_unpriced} env={env} />,
         time: <TimeCell ms={r.dur_ms} env={env} prov={r.time_prov} />,
-        tokens: <TokensCell value={r.tok.total} env={env} call />,
+        tokens: <TokensCell value={r.tok.total} env={env} call context={r.context_tokens} />,
       }}
     />
   )

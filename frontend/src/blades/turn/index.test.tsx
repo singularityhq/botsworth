@@ -140,11 +140,19 @@ describe('opening a turn (TRN-1 to TRN-5, TRN-60)', () => {
     expect([params().get('step'), params().get('detail')]).toEqual([T(1), '1'])
   })
 
-  it('a click on a row makes it the cursor and opens the detail', async () => {
+  it('a non-agent row click makes it the cursor and opens the detail', async () => {
     serve()
     mount('t=1')
     fireEvent.click((await screen.findByText('Run the tests')).closest('[data-row-id]')!)
     expect([params().get('step'), params().get('detail')]).toEqual([idOf('tool/a2'), '1'])
+  })
+
+  it('an agent row click opens the agent blade, not the detail (AGT-2)', async () => {
+    serve()
+    mount('t=2')
+    fireEvent.click((await screen.findByText('Survey', { exact: false })).closest('[data-row-id]')!)
+    expect(params().get('ag')).toBe(AG.runs[0]!.engagement)
+    expect([params().get('step'), params().get('detail')]).toEqual([AG.id, null])
   })
 
   it('opening a row or the message from the turn blade clears the agent blades (SYS-45)', async () => {

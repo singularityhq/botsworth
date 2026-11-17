@@ -6,6 +6,7 @@ import { useApi, useDebounced } from '../../api/useApi'
 import { useCrumb } from '../../shell/crumbs'
 import { useBladeKeys, useEscape } from '../../shell/keys'
 import { useNav } from '../../state/nav'
+import { turnAgentNav } from '../agent/agent.logic'
 import { useUrlState } from '../../state/url'
 import { useBrowserZone } from '../../state/zone'
 import { ErrorCard } from '../../ui/ErrorCard'
@@ -147,10 +148,15 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
   const openRow = useCallback(
     (id: string) => {
       selfStep.current = id
+      const agent = turnAgentNav(nodes.find((n) => n.id === id)?.row)
+      if (agent) {
+        nav.openAgent(agent.from, agent.engagement, agent.patch)
+        return
+      }
       if (url.detail) nav.replace({ step: id, ag: [] })
       else nav.openBlade('detail', { step: id, detail: true, ag: [] })
     },
-    [nav, url.detail],
+    [nav, url.detail, nodes],
   )
   const openMessage = useCallback(() => {
     if (turnOp === null) return
