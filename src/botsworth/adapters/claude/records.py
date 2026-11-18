@@ -233,7 +233,8 @@ def tokens(usage: dict[str, Any]) -> dict[str, int | None]:
         if t5 == 0 and t1 == 0 and flat:
             t5 = t1 = None  # tiers say nothing about a positive flat total: priced flat at 5m (§4.7)
     n_in = usage.get("input_tokens") or 0
-    details = usage.get("output_tokens_details")
+    details = usage.get("output_tokens_details")  # FALLBACK-OK: design §4.8 — a present usage may
+    # lack a count block (a call without thinking)
     n_read = usage.get("cache_read_input_tokens") or 0
     return {
         "in_tok": n_in,
@@ -242,6 +243,7 @@ def tokens(usage: dict[str, Any]) -> dict[str, int | None]:
         "cache_write_tok": flat,
         "cache_write_5m_tok": t5,
         "cache_write_1h_tok": t1,
+        # FALLBACK-OK: design §4.8 — details present but not an object is the same no-thinking state
         "reasoning_tok": details.get("thinking_tokens") if isinstance(details, dict) else None,
         "context_tokens": n_in + n_read + flat,
     }

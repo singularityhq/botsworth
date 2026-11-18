@@ -216,14 +216,14 @@ def test_first_run_rebuilds_every_bundle(tmp_path):
     assert run(tmp_path, root)["mode"] == "incremental"
 
 
-def test_parser_version_2(tmp_path):
+def test_parser_version_3(tmp_path):
     run(tmp_path, claude_tree(tmp_path))
     conn = sqlite3.connect(tmp_path / "s.db")
     try:
-        assert conn.execute("SELECT value FROM meta WHERE key='parser_version'").fetchone() == ("2",)
+        assert conn.execute("SELECT value FROM meta WHERE key='parser_version'").fetchone() == ("3",)
     finally:
         conn.close()
-    assert pipeline.PARSER_VERSION == "2"
+    assert pipeline.PARSER_VERSION == "3"
 
 
 def test_status_on_old_version_store(tmp_path):

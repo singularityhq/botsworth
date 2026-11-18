@@ -11,6 +11,7 @@ import sqlite3
 
 from test_adapter_claude import assistant, build, ops, result, stamp, tool, user
 
+from botsworth import stream
 from botsworth.store import ingest
 
 # "Base directory for this skill: /skills/demo" (43) + "\n\n" (2) + "the body" (8)
@@ -142,3 +143,28 @@ def test_sizes_round_trip_through_the_store(tmp_path):
         (23, None),
     ]
     conn.close()
+
+
+def test_stream_rejects_misplaced_size_fields(tmp_path):
+    b = build(tmp_path, sized_transcript())
+    assert stream.defects(b) == []
+    call = next(o for o in ops(b, "llm_call"))
+    tool = next(o for o in ops(b, "tool_call"))
+    turn = next(o for o in b.ops if o.kind == "turn")
+    tool.out_text_chars, tool.out_tool_chars, tool.new_chars = 1, 1, 1  # llm_call fields off a tool_call
+    call.input_chars, call.result_chars = 1, 1  # tool_call fields off an llm_call
+    turn.new_chars = 1  # and off a container
+    ds = stream.defects(b)
+    assert len(ds) == 6 and {d.kind for d in ds} == {"kind_field"}
+    assert sorted(d.detail for d in ds) == [
+        "input_chars set on llm_call",
+        "new_chars set on tool_call",
+        "new_chars set on turn",
+        "out_text_chars set on tool_call",
+        "out_tool_chars set on tool_call",
+        "result_chars set on llm_call",
+    ]
+    tool.out_text_chars = tool.out_tool_chars = tool.new_chars = None
+    call.input_chars = call.result_chars = None
+    turn.new_chars = None
+    assert stream.defects(b) == []

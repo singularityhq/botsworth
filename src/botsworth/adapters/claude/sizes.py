@@ -45,26 +45,25 @@ SKILL_DIR = re.compile(r"^Base directory for this skill:\s*(\S+)")
 
 
 def block_chars(block: dict[str, Any]) -> int:
-    """Chars of one assistant block: its text, or a tool_use's `input` as compact JSON.
-    Missing `text`/`input` counts 0 (FALLBACK-OK: levels.py:98-104 — the proven method treats an
-    absent field as an empty block; the logs show such blocks)."""
+    """Chars of one assistant block: its text, or a tool_use's `input` as compact JSON."""
     text = block.get("text")
     if isinstance(text, str):
         return len(text)
     if block.get("type") == "tool_use":
+        # FALLBACK-OK: calls.py _tool_call — a tool_use input that is not a dict is normalized {}
+        # there; the measure matches its normalization
         return len(json.dumps(block.get("input") or {}, ensure_ascii=False, separators=(",", ":")))
     return 0
 
 
 def content_chars(content: Any) -> int:
     """Chars of one tool_result content: the string, a text block's text, a thinking block's text,
-    else the compact JSON of the value; a nested tool_result recurses. Missing text or a null
-    list counts 0 (FALLBACK-OK: levels.py:75-95 — the proven method's units)."""
+    else the compact JSON of the value; a nested tool_result recurses."""
     if isinstance(content, str):
         return len(content)
     if isinstance(content, dict):
         if "text" in content:
-            return len(content.get("text") or "")
+            return len(content.get("text") or "")  # FALLBACK-OK: calls.py _result_bytes
         return len(json.dumps(content, ensure_ascii=False))
     total = 0
     for b in content or []:
@@ -72,11 +71,11 @@ def content_chars(content: Any) -> int:
             total += len(b)
         elif isinstance(b, dict):
             if b.get("type") == "text":
-                total += len(b.get("text") or "")
+                total += len(b.get("text") or "")  # FALLBACK-OK: calls.py _result_bytes
             elif b.get("type") == "tool_result":
                 total += content_chars(b.get("content"))
             elif b.get("type") == "thinking":
-                total += len(b.get("thinking") or "")
+                total += len(b.get("thinking") or "")  # FALLBACK-OK: calls.py _result_bytes
             else:
                 total += len(json.dumps(b, ensure_ascii=False))
     return total
@@ -103,6 +102,8 @@ class ThreadSizes:
 
 def _skill_of(body: str) -> str | None:
     m = SKILL_DIR.match(body.split("\n", 1)[0])
+    # FALLBACK-OK: data-model.md §2.2 (T1161) result_chars — only an isMeta text whose first line
+    # names the skill's base directory is a skill body; other reminder texts are not one
     return m.group(1).rstrip("/").rsplit("/", 1)[-1] if m else None
 
 
@@ -124,7 +125,8 @@ def measure(lines: list[Line]) -> ThreadSizes:
         if kind == "assistant":
             rid = rec.get("requestId")
             content = message(rec).get("content")
-            if rid is not None:
+            if rid is not None:  # FALLBACK-OK: design §4.4 — an assistant record without a
+                # requestId joins no call group (its tool uses are dropped by calls.build)
                 if rid not in num_of:
                     num_of[rid] = len(by_num) + 1
                     by_num.append(CallSizes(new_chars=pending))
@@ -136,7 +138,7 @@ def measure(lines: list[Line]) -> ThreadSizes:
                     if not isinstance(b, dict):
                         continue
                     if b.get("type") == "text":
-                        cs.out_text_chars += len(b.get("text") or "")  # FALLBACK-OK: levels.py:362
+                        cs.out_text_chars += len(b.get("text") or "")  # FALLBACK-OK: calls.py _result_bytes
                     elif b.get("type") == "tool_use" and b.get("id") and b["id"] not in seen_tools[cur]:
                         seen_tools[cur].add(b["id"])
                         cs.out_tool_chars += block_chars(b)
@@ -150,19 +152,24 @@ def measure(lines: list[Line]) -> ThreadSizes:
                             and isinstance(inp, dict)
                             and isinstance(inp.get("skill"), str)
                         ):
-                            # FALLBACK-OK: levels.py:238-241 — a tool_use without a requestId has
-                            # no call; build drops it (tool_without_llm), the sizes go unused
+                            # FALLBACK-OK: design §4.4 — a tool_use emitted by an assistant record
+                            # without a requestId has no call; calls.build drops it as
+                            # tool_without_llm (calls.py:426), so these sizes go unused
                             skill_uses.append((b["id"], inp["skill"], num_of.get(rid, 0)))
             continue
         enter = cur + 1
-        # a record that enters the next call arrives before that call's first record: hold its
-        # chars until the call exists; a record after the last call belongs to no call
+        # FALLBACK-OK: data-model.md §2.2 (T1161) new_chars — a record entering the next call
+        # arrives before that call's first record (held in `pending`); a record after the last
+        # call of the thread belongs to no call
         cs = by_num[enter - 1] if enter <= len(by_num) else None
         if kind == "attachment":
             rend = rec.get("rendered")
             if not isinstance(rend, list):
+                # FALLBACK-OK: D60 — the closed record set includes attachments without
+                # rendered content (records.py IGNORED; the fixtures write one too)
                 continue
-            # FALLBACK-OK: levels.py:247-249 — a rendered piece without content counts 0
+            # FALLBACK-OK: data-model.md §2.2 (T1161) new_chars — rendered content is measured in
+            # chars; a piece without content contributes none
             ch = sum(len(x.get("content") or "") if isinstance(x, dict) else len(str(x)) for x in rend)
             if ch:
                 if cs is not None:
@@ -193,7 +200,7 @@ def measure(lines: list[Line]) -> ThreadSizes:
                     result_line[tid] = line.n
                     out.tools[tid].result_chars = ch
             elif b.get("type") == "text":
-                body = b.get("text") or ""
+                body = b.get("text") or ""  # FALLBACK-OK: calls.py _result_bytes
                 if cs is not None:
                     cs.new_chars += len(body)
                 else:
@@ -205,11 +212,15 @@ def measure(lines: list[Line]) -> ThreadSizes:
 
     for tid, skill, call_num in skill_uses:
         if tid not in result_line:
+            # FALLBACK-OK: data-model.md §2.2 (T1161) result_chars — NULL when no result is
+            # recorded; with no result there is no body record to add either
             continue
         cands = [
             s for s in skill_bodies if s[0] == call_num + 1 and s[1] == skill and s[2] > result_line[tid]
         ]
         if cands:
+            # FALLBACK-OK: data-model.md §2.2 (T1161) result_chars — the body record is added
+            # only when one follows the result; a Skill with no body following adds nothing
             out.tools[tid].result_chars += min(cands, key=lambda s: s[2])[3]
 
     for rid, num in num_of.items():

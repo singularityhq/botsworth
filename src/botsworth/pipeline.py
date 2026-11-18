@@ -132,7 +132,7 @@ from botsworth.store import ingest, location
 
 DEFAULT_ROOTS = pointer.DEFAULT_ROOTS  # one owner of provider roots; omp is ~/.omp/agent/sessions
 
-PARSER_VERSION = "2"  # DM-2
+PARSER_VERSION = "3"  # DM-2: bumped with the T1161 claude adapter output change
 LIVE_WINDOW_MS = 10 * 60 * 1000
 
 _NO_START = 2**62  # design §4.6: a bundle with no timestamp sorts last

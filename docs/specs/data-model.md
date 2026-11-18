@@ -96,7 +96,7 @@ Existing terms (session, engagement, turn, llm_call, tool_call, step, event, own
 | `tests_passed`, `tests_failed` INTEGER [D55] | tool_call | counts from a test run's summary line; NULL when the call is not a test run or no summary line was found | DM-29 |
 | `out_text_chars` INTEGER [v14] | llm_call | chars of the call's assistant text blocks; Claude only (NULL on codex/omp) | T1161 |
 | `out_tool_chars` INTEGER [v14] | llm_call | chars of the call's tool_use blocks (`input` as compact JSON, each id once); Claude only | T1161 |
-| `new_chars` INTEGER [v14] | llm_call | chars of every record that entered the thread after the previous call's records and before this call's: user text, tool_result content, isMeta reminder text, rendered attachment content; Claude only | T1161 |
+| `new_chars` INTEGER [v14] | llm_call | chars of every record that entered the thread after the previous call's records and before this call's: user text, tool_result content, isMeta reminder text, rendered attachment content; records after the last call of the thread belong to no call; Claude only | T1161 |
 | `input_chars` INTEGER [v14] | tool_call | chars of its tool_use block (`input` as compact JSON); Claude only | T1161 |
 | `result_chars` INTEGER [v14] | tool_call | chars of its paired tool_result content; a `Skill` tool also adds the skill-body record that follows its result; NULL when no result is recorded; Claude only | T1161 |
 
