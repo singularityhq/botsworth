@@ -130,3 +130,14 @@ def test_spill_part_enforces_the_source_limit(spill_site):
     base, src, _, _ = spill_site
     status, body = get(base, f"/api/source?src={q(src)}&part=spill&limit=1048577")
     assert status == 400 and body["code"] == "bad_request" and "limit" in body["error"]
+
+
+def test_structured_output_path_over_http(spill_site):
+    base, src, transcript, spill = spill_site
+    put_wrapper(
+        transcript,
+        json.dumps({"stdout": "preview", "persistedOutputPath": "/elsewhere/ignored/spill.txt"}),
+    )
+    status, body = get(base, f"/api/source?src={q(src)}&part=spill")
+    assert status == 200 and body["text"] == "alpha\nbeta\ngamma\n"
+    assert body["file"] == str(spill)

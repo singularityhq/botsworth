@@ -10,8 +10,9 @@ GUARANTEES:
 - `show`, `timeline`, `steps`, `source`, `outline` per §5.2 / §6.1a; display ids
   (`T12.3`, qualified `<session_id>:T12.3`) and stable ids (op_id,
   step_id = `<turn_id>#<ordinal>`) are both accepted wherever an id is.
-- `source(..., part="spill")` returns the confined Claude spill file named by a persisted-output
-  wrapper, with the `SourceResponse` fields and offset/limit paging of other parts.
+- `source(..., part="spill")` returns the confined Claude spill file named by `part=output` text (a
+  persisted-output wrapper or a structured result's `persistedOutputPath`), with the `SourceResponse`
+  fields and offset/limit paging of other parts.
 - `sessions`, `projects`, `availability` serve the HTTP listings (§6.3).
 - Each call opens the store read-only and closes it, unless given an open
   `sqlite3.Connection` (`db=`), which it leaves open.

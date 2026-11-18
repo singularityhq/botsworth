@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -138,3 +139,45 @@ def test_resolve_spill_treats_end_of_file_as_a_boundary(tmp_path):
     out = pointer.resolve_spill(p, wrapper("/elsewhere/multi.txt"), roots, 8, 7)
     assert out["text"] == "é"
     assert out["locator"] == "B8+2"
+
+
+def test_resolve_spill_accepts_structured_persisted_output_path(tmp_path):
+    roots, directory = spill_root(tmp_path)
+    (directory / "spill.txt").write_text("structured", encoding="utf-8")
+    p = pointer.parse("src://claude_code/proj/sid.jsonl#L1-L1/message.content.0")
+    output = json.dumps(
+        {
+            "stdout": "preview",
+            "stderr": "",
+            "persistedOutputPath": "/elsewhere/ignored/spill.txt",
+            "persistedOutputSize": 10,
+        }
+    )
+    out = pointer.resolve_spill(p, output, roots)
+    assert out["text"] == "structured"
+    assert out["total_bytes"] == 10
+    assert out["file"] == str(directory / "spill.txt")
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        json.dumps({"stdout": "no path"}),
+        json.dumps(["/elsewhere/spill.txt"]),
+        json.dumps({"persistedOutputPath": 17}),
+        "not JSON",
+    ],
+)
+def test_resolve_spill_rejects_output_without_a_string_saved_path(tmp_path, output):
+    roots, _ = spill_root(tmp_path)
+    p = pointer.parse("src://claude_code/proj/sid.jsonl#L1-L1/message.content.0")
+    with pytest.raises(PointerError, match="not a persisted-output wrapper"):
+        pointer.resolve_spill(p, output, roots)
+
+
+def test_resolve_spill_rejects_unsafe_basename_in_structured_path(tmp_path):
+    roots, _ = spill_root(tmp_path)
+    p = pointer.parse("src://claude_code/proj/sid.jsonl#L1-L1/message.content.0")
+    output = json.dumps({"persistedOutputPath": "/elsewhere/../.hidden"})
+    with pytest.raises(PointerError, match="unsafe spill basename"):
+        pointer.resolve_spill(p, output, roots)

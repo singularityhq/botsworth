@@ -22,19 +22,21 @@ GUARANTEES:
   starts at `toolUseResult` (the structured copy of a Claude tool result) reports
   the type of `message.content.0`.
 - `content_hash` is the one hash adapters use to emit `h`.
-- `resolve_spill(p, wrapper, roots, offset, max_bytes)` reads the spill file named by a Claude
-  `persisted-output` wrapper: `{text, total_bytes, file, locator}`, paged with a byte-range locator over
-  the spill file's UTF-8 bytes. Only the wrapper's basename is used; the session directory comes from
-  `p.relpath` and the read is confined to `<root>/<proj>/<sid>/tool-results`.
+- `resolve_spill(p, wrapper, roots, offset, max_bytes)` reads the spill file named by Claude
+  `part=output` text: either a `<persisted-output>` wrapper or a structured result whose string
+  `persistedOutputPath` names the file. It returns `{text, total_bytes, file, locator}`, paged with a
+  byte-range locator over the spill file's UTF-8 bytes. Only the saved path's basename is used; the
+  session directory comes from `p.relpath` and the read is confined to
+  `<root>/<proj>/<sid>/tool-results`.
   A chunk is extended by at most three bytes to the next UTF-8 character boundary (EOF is a boundary),
   so consecutive reads with the next offset equal to `offset + <locator length>` concatenate to the
   exact decoded file text.
 EXPECTS: `roots` maps provider -> directory the relpath is relative to
-  (`DEFAULT_ROOTS` for the real corpus). `resolve_spill` expects the wrapper text from a `part=output`
-  read of the same pointer and a Claude pointer whose relpath starts `<proj>/<sid>`.
+  (`DEFAULT_ROOTS` for the real corpus). `resolve_spill` expects the `part=output` text from the same
+  pointer and a Claude pointer whose relpath starts `<proj>/<sid>`.
 FAILURE BEHAVIOR: bad grammar -> `PointerError`; missing file or a locator past
   end of file -> `SourceMissing`; a json path that does not exist in the
-  record -> `PointerError`; an invalid spill wrapper, unsafe basename, symlink escape or non-Claude
+  record -> `PointerError`; invalid spill output text, unsafe basename, symlink escape or non-Claude
   provider -> `PointerError`; a missing spill file -> `SourceMissing`.
 DOES NOT: cache text; choose which part of a record is "output".
 KNOWN LIMITATIONS: parse also accepts the bracket index form `content[0]` that
@@ -220,6 +222,25 @@ def _utf8_extra(data: bytes) -> int:
     return max(0, size - (len(data) - i))
 
 
+def _spill_saved_path(output: str) -> str:
+    if output.startswith("<persisted-output>"):
+        for line in output.splitlines():
+            match = _WRAPPER_PATH.search(line.strip())
+            if match is not None:
+                return match["path"].strip()
+        raise PointerError("persisted-output wrapper has no saved-output path")
+    try:
+        value = json.loads(output)
+    except json.JSONDecodeError as exc:
+        raise PointerError("not a persisted-output wrapper") from exc
+    if not isinstance(value, dict):
+        raise PointerError("not a persisted-output wrapper")
+    saved = value.get("persistedOutputPath")
+    if not isinstance(saved, str):
+        raise PointerError("not a persisted-output wrapper")
+    return saved
+
+
 def resolve_spill(
     p: Pointer,
     wrapper: str,
@@ -227,7 +248,7 @@ def resolve_spill(
     offset: int = 0,
     max_bytes: int = 65536,
 ) -> dict[str, Any]:
-    """Read the spill file named by a Claude persisted-output wrapper, confined to p's session."""
+    """Read the spill file named by Claude output text, confined to p's session."""
     if p.provider != "claude_code":
         raise PointerError(f"spill files are only available for claude_code, not {p.provider!r}")
     roots = DEFAULT_ROOTS if roots is None else roots
@@ -235,16 +256,7 @@ def resolve_spill(
         raise PointerError(f"no root for provider {p.provider!r}")
     if offset < 0 or max_bytes < 0:
         raise PointerError("offset and max_bytes must be >= 0")
-    if not wrapper.startswith("<persisted-output>"):
-        raise PointerError("not a persisted-output wrapper")
-    saved_path: str | None = None
-    for line in wrapper.splitlines():
-        match = _WRAPPER_PATH.search(line.strip())
-        if match is not None:
-            saved_path = match["path"].strip()
-            break
-    if saved_path is None:
-        raise PointerError("persisted-output wrapper has no saved-output path")
+    saved_path = _spill_saved_path(wrapper)
     basename = saved_path.rsplit("/", 1)[-1]
     if basename.startswith(".") or not _SPILL_BASENAME.fullmatch(basename):
         raise PointerError(f"unsafe spill basename {basename!r}")
