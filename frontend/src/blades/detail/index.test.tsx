@@ -422,6 +422,25 @@ describe('spilled tool output (T1158)', () => {
     expect(await ui.findByText('Preview · first 2 KB of 38KB')).toBeTruthy()
     fireEvent.click(await ui.findByRole('button', { name: 'Load full output' }))
   }
+  const withStructured = (overrides: Record<string, unknown> = {}) => ({
+    sources: {
+      ...SOURCES,
+      'src://out1': {
+        text: JSON.stringify({
+          stdout: 'structured preview line',
+          stderr: '',
+          interrupted: false,
+          isImage: false,
+          noOutputExpected: false,
+          persistedOutputPath: '/tmp/claude/x/tool-results/abc.txt',
+          persistedOutputSize: 38874,
+          ...overrides,
+        }),
+        block: 'tool_result',
+      },
+    },
+    spills: { 'src://out1': { text: 'full spill text' } },
+  })
 
   it('shows the preview first, then pages 500 lines at a time with First, Next, Last and Back to preview', async () => {
     const text = Array.from({ length: 5000 }, (_, i) => `line ${i + 1}`).join('\n')
@@ -468,6 +487,24 @@ describe('spilled tool output (T1158)', () => {
     await openSpill()
     expect(await ui.findByText(/200 more characters/)).toBeTruthy()
     expect(ui.getByTestId('output-lines').textContent?.match(/y/g)?.length).toBe(5000)
+  })
+
+  it('a toolUseResult-shaped output shows its stdout preview and requests part=spill on click', async () => {
+    const calls = serve(withStructured())
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    expect(await ui.findByText('Preview · 23 B of 38 KB')).toBeTruthy()
+    expect(ui.getByText(/structured preview line/)).toBeTruthy()
+    fireEvent.click(await ui.findByRole('button', { name: 'Load full output' }))
+    await waitFor(() => expect(calls.some((c) => c.includes('part=spill'))).toBe(true))
+    expect(await ui.findByText('full spill text')).toBeTruthy()
+  })
+
+  it('shows a JSON-looking stdout as raw preview text, not key/value rows', async () => {
+    serve(withStructured({ stdout: '{"nested": 1}' }))
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    expect(await ui.findByText(/Preview · \d+ B of 38 KB/)).toBeTruthy()
+    expect(ui.getByText(/\{"nested": 1\}/)).toBeTruthy()
+    expect(ui.queryByText('nested')).toBeNull()
   })
 })
 

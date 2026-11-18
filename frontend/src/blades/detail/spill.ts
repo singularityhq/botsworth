@@ -1,15 +1,20 @@
 /**
- * CONTRACT — T1158 parsing of Claude's `persisted-output` wrapper and its spill-page locator.
- * GUARANTEES: `parseSpill` returns the size label exactly as written and the preview text after the preview marker (or the blank line),
- *   without the closing tag; `parseLocator` returns the offset and the real consumed byte length of a `B<offset>+<len>` locator.
+ * CONTRACT — T1158 parsing of Claude's spilled-output shapes and its page locator.
+ * GUARANTEES: `parseSpill` recognises both the `<persisted-output>` wrapper and a structured tool-result object with
+ *   `persistedOutputPath`/`persistedOutputSize`, returning a size label, a preview and the preview's byte length when known;
+ *   `parseLocator` returns the offset and the real consumed byte length of a `B<offset>+<len>` locator.
  * EXPECTS: the text of an `output` source, and the locator of a `spill` source response.
- * FAILURE BEHAVIOR: text that is not a wrapper returns null; a malformed locator throws.
+ * FAILURE BEHAVIOR: text in neither shape returns null; a malformed locator throws.
  * DOES NOT: read spill files, fetch, or hold any text beyond the preview.
  */
+
+import { fmtBytes, utf8Bytes } from './detail.logic'
 
 export interface SpillPreview {
   sizeLabel: string
   preview: string
+  /** UTF-8 bytes of the preview for a structured result; null for the wrapper's fixed 2 KB cut. */
+  previewBytes: number | null
 }
 
 export interface SpillLocator {
@@ -24,7 +29,11 @@ const SIZE_LINE = /^Output too large \(([^)]*)\)/
 const LOCATOR = /^B(\d+)\+(\d+)$/
 
 export function parseSpill(text: string): SpillPreview | null {
-  if (!text.startsWith(OPEN)) return null
+  if (text.startsWith(OPEN)) return parseWrapper(text)
+  return parseStructured(text)
+}
+
+function parseWrapper(text: string): SpillPreview | null {
   const lines = text.split('\n')
   const sizeIndex = lines.findIndex((line, i) => i > 0 && SIZE_LINE.test(line))
   if (sizeIndex < 0) return null
@@ -36,7 +45,27 @@ export function parseSpill(text: string): SpillPreview | null {
   const close = preview.indexOf(CLOSE)
   if (close >= 0) preview = preview.slice(0, close)
   if (preview.endsWith('\n')) preview = preview.slice(0, -1)
-  return { sizeLabel, preview }
+  return { sizeLabel, preview, previewBytes: null }
+}
+
+function parseStructured(text: string): SpillPreview | null {
+  let root: unknown
+  try {
+    root = JSON.parse(text)
+  } catch {
+    return null // FALLBACK-OK: T1158 (output that is not JSON keeps the raw and key/value views)
+  }
+  if (root === null || typeof root !== 'object' || Array.isArray(root)) return null
+  const object = root as Record<string, unknown>
+  if (typeof object.persistedOutputPath !== 'string') return null
+  const size = object.persistedOutputSize
+  if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) return null
+  const stdout = object.stdout
+  const stderr = object.stderr
+  const preview = typeof stdout === 'string'
+    ? typeof stderr === 'string' && stderr !== '' ? `${stdout}\n\n${stderr}` : stdout
+    : JSON.stringify(root, null, 2)
+  return { sizeLabel: fmtBytes(size), preview, previewBytes: utf8Bytes(preview) }
 }
 
 export function parseLocator(locator: string): SpillLocator {

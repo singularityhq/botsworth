@@ -23,8 +23,8 @@ interface OutputWellProps {
  * The first 20 display lines, a clickable divider "… N more lines" that opens the rest in place, then the last 5. A short row is one
  * display line; a long row is its key line plus one line per value line. 25 lines or fewer show whole. Empty output reads "Empty" (ink3).
  * DET-65: with `tail`, the middle is not loaded, the divider is inert and the output keeps its raw view.
- * T1158: a persisted-output wrapper shows its 2 KB preview until "Load full output"; the full text is paged, or is a key/value view
- * when it is at most 1 MiB of JSON. Values and paged lines over 5000 characters are cut with an ink3 suffix.
+ * T1158: a persisted-output wrapper or a structured tool-result object shows a preview until "Load full output"; the full text is paged,
+ *   or is a key/value view when it is at most 1 MiB of JSON. Values and paged lines over 5000 characters are cut with an ink3 suffix.
  */
 export function OutputWell({ text, tail, session, src }: OutputWellProps) {
   const [open, setOpen] = useState(false)
@@ -32,6 +32,8 @@ export function OutputWell({ text, tail, session, src }: OutputWellProps) {
   const spill = useMemo(() => (tail === null ? parseSpill(text) : null), [text, tail])
   const loaded = useSpillText(session ?? '', spill === null ? null : (src ?? null))
   const isFull = spill !== null && loaded.status === 'done' && !back
+  // A structured result's preview is already decoded text; parsing it would invent rows that are not the output.
+  const jsonShape = spill !== null && spill.previewBytes !== null
   // Only a full output of at most 1 MiB is joined back into one text (for the key/value view); a larger one stays as lines and is paged.
   const fullText = useMemo(
     () => (isFull && loaded.totalBytes <= SPILL_CHUNK_BYTES ? loaded.lines.join('\n') : null),
@@ -40,7 +42,10 @@ export function OutputWell({ text, tail, session, src }: OutputWellProps) {
   const fullRows = useMemo(() => (fullText === null ? null : outputRows(fullText)), [fullText])
   const paged = isFull && fullRows === null
   const shown = fullText ?? (spill === null ? text : spill.preview)
-  const rows = useMemo(() => (tail !== null ? null : isFull ? fullRows : outputRows(shown)), [tail, isFull, fullRows, shown])
+  const rows = useMemo(
+    () => (tail !== null ? null : isFull ? fullRows : jsonShape ? null : outputRows(shown)),
+    [tail, isFull, fullRows, jsonShape, shown],
+  )
   const json = useMemo(() => {
     if (rows === null) return null
     const items = displayItems(rows)
@@ -68,7 +73,7 @@ export function OutputWell({ text, tail, session, src }: OutputWellProps) {
         </>
       ) : (
         <>
-          <span>Preview · first 2 KB of {totalLabel}</span>
+          <span>Preview · {spill.previewBytes === null ? 'first 2 KB' : fmtBytes(spill.previewBytes)} of {totalLabel}</span>
           {loaded.status === 'missing' ? null : loaded.status === 'error' ? (
             <>
               <span className="text-error">{loaded.message}</span>
