@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fixtures } from '../../api/__fixtures__'
+import type { SessionDetail } from '../../api/types'
 import { responseCache } from '../../api/useApi'
 import { CrumbProvider } from '../../shell/CrumbProvider'
 import { SessionBlade } from './index'
@@ -231,5 +232,43 @@ describe('SessionBlade with the F1a fixtures', () => {
     expect(await screen.findByText("Couldn't load turns")).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Fix rbac sync' })).toBeTruthy()
     await act(async () => {})
+  })
+})
+
+describe('the Agents section opens an agent beside its spawning turn (A3, QRY-29a)', () => {
+  const AGENT_OP = 'claude_code/a11ce5e5-1111-4222-8333-944455556666/engagement/a3990c343247492fc#0'
+  const spawned = (turn: string | null) => ({
+    op: AGENT_OP,
+    name: 'ask_opus',
+    agent_type: 'opus',
+    model: 'fixture-a',
+    calls: 7,
+    cost_usd: 0.42,
+    kinds: { reread: { tok: 1, usd: 0.01 }, new: { tok: 1, usd: 0.02 }, wrote: { tok: 1, usd: 0.01 } },
+    spawned_by: { call: `${TURN2}/llm_call/req_1`, turn },
+  })
+
+  /** The real API shape: the row carries its spawning turn op; the turn list maps it to `t`. */
+  const withAgent = (turn: string | null) => {
+    const detail = structuredClone(fixtures.sessionDetail) as SessionDetail
+    detail.agents = [...detail.agents, spawned(turn)]
+    return reply(200, detail)
+  }
+
+  it('clicking the ask_opus row writes t and ag and opens the agent blade', async () => {
+    serve({ detail: withAgent(TURN2) })
+    mount(`s=${encodeURIComponent(S)}`)
+    fireEvent.click(await screen.findByRole('button', { name: /ask_opus/ }))
+    const q = new URLSearchParams(window.location.search)
+    expect(q.get('t')).toBe('2')
+    expect(q.get('ag')).toBe(AGENT_OP)
+    expect(q.get('detail')).toBeNull()
+  })
+
+  it('a subagent whose spawning turn is null stays a passive row', async () => {
+    serve({ detail: withAgent(null) })
+    mount(`s=${encodeURIComponent(S)}`)
+    await screen.findByText(/ask_opus/)
+    expect(screen.queryByRole('button', { name: /ask_opus/ })).toBeNull()
   })
 })

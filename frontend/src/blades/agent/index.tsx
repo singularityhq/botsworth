@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { client, urls } from '../../api/client'
-import type { AgentRowPage, AnyRow } from '../../api/types'
+import type { AgentRowPage, AnyRow, SessionDetail } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { fmt } from '../../lib/format'
 import { agentBladeKey } from '../../shell/blades'
@@ -36,8 +36,10 @@ export function AgentBlade({ width, compact, index }: { width: number; compact: 
   const url = useUrlState()
   const engagement = url.ag[index]
   if (engagement === undefined) throw new Error(`agent blade ${index} is not in ag`)
+  const session = url.s
+  if (session === null) throw new Error(`agent blade ${index} has no session in the URL`)
   // A change of run through the header links shows a different engagement in the same blade.
-  return <AgentBody key={engagement} width={width} compact={compact} index={index} engagement={engagement} />
+  return <AgentBody key={engagement} width={width} compact={compact} index={index} engagement={engagement} session={session} />
 }
 
 /** One API-32 page, fetched through `useApi` so it is cached, shared and aborted with the blade (AGT-1). */
@@ -60,15 +62,20 @@ function RowsLoader({ engagement, offset, onState }: { engagement: string; offse
 
 const NO_AGENTS: ReadonlySet<string> = new Set()
 
-function AgentBody({ width, compact, index, engagement }: { width: number; compact: boolean; index: number; engagement: string }) {
+function AgentBody({ width, compact, index, engagement, session }: { width: number; compact: boolean; index: number; engagement: string; session: string }) {
   const url = useUrlState()
   const nav = useNav()
   const tz = useBrowserZone()
   const key = agentBladeKey(index)
+  // F2-2: the session blade's own request (same URL, so the client cache serves it); a deep link has no turn row to name the agent.
+  const agents = useApi<SessionDetail>(urls.sessionDetail(session), (signal) => client.sessionDetail(session, signal))
 
   const opened = useTurnCursorApi()?.nodes.find((n) => n.row.type === 'agent' && n.row.runs[0]?.engagement === engagement) // FALLBACK-OK: AGT-1 (a deep link has no parent row in the turn, so the header sums the loaded rows)
   const parentRow = opened?.row.type === 'agent' ? opened.row : undefined
-  const name = parentRow ? (parentRow.agent_names[0] ?? parentRow.agent_type ?? engagement) : engagement // FALLBACK-OK: AGT-1 (an agent with neither a name nor a type is named by its engagement)
+  const listed = agents.data?.agents.find((a) => a.op === engagement)?.name
+  const name = parentRow
+    ? (parentRow.agent_names[0] ?? parentRow.agent_type ?? engagement)
+    : (listed ?? engagement) // FALLBACK-OK: AGT-1 (an engagement in neither the turn rows nor the session's agents is named by its id)
   useCrumb(key, name)
   useEscape(key, () => {
     nav.closeTo(index === 0 ? 'turn' : agentBladeKey(index - 1))

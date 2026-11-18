@@ -92,6 +92,17 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
   const ixByOp = useMemo(() => new Map(cursorStops(all).map((e) => [e.row.turn, e.ix])), [all])
   const keyByIx = useMemo(() => new Map(cursorStops(all).map((e) => [e.ix, e.key])), [all])
   const openKey = url.t === null ? null : (keyByIx.get(url.t) ?? null) // FALLBACK-OK: SES-11 (a `t` that names no numbered turn marks no row)
+  // T1161 (A3, QRY-29a): a subagent row opens its agent blade beside the turn that spawned it. `spawned_by.turn` is a
+  // turn op; `ixByOp` maps it to the same display number the turn list opens (SES-38).
+  const openAgent = useCallback(
+    (op: string, turnOp: string) => {
+      const t = ixByOp.get(turnOp)
+      // FALLBACK-OK: QRY-29a (a spawning turn outside the numbered turns has no ledger position to open)
+      if (t === undefined) return
+      nav.openAgent(null, op, { t })
+    },
+    [ixByOp, nav],
+  )
 
   // ---- finders (SES-50 to SES-57) ----
   const positions = useMemo(() => turnPositions(cursorStops(all).map((e) => e.row)), [all])
@@ -333,9 +344,10 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
   const numbered = cursorStops(all).length > 0
   const gaps = items.filter((i): i is GapRowWire => i.type === 'gap')
   // T1161 (A3, QRY-29a): the Agents section above the turn list — the main thread first, then each engagement.
+  // A click opens the agent beside the turn that spawned it: `t` is the same display number the turn list opens.
   const agentsBlock =
     detail.data && detail.data.agents.length > 1 ? (
-      <AgentsSection agents={detail.data.agents} sessionKinds={detail.data.kinds} sessionCost={s?.cost.cost_usd ?? null /* FALLBACK-OK: SES-80 (no session cost until the header data arrives; the share line says "not known") */} onOpenAgent={(op) => nav.openAgent(null, op)} />
+      <AgentsSection agents={detail.data.agents} sessionKinds={detail.data.kinds} sessionCost={s?.cost.cost_usd ?? null /* FALLBACK-OK: SES-80 (no session cost until the header data arrives; the share line says "not known") */} onOpenAgent={openAgent} />
     ) : null
   // SES-29: the open turn's start is the cursor line of the histogram.
   const openStart = openKey === null ? null : (cursorStops(all).find((e) => e.key === openKey)?.row.start_ms ?? null) // FALLBACK-OK: SES-85 (an open turn with no start draws no cursor line)

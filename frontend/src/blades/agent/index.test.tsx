@@ -70,6 +70,8 @@ interface Opts {
   total?: number
   rows?: AnyRow[]
   calls?: string[]
+  /** The session detail this blade's own `useApi` reads (same URL as the session blade's). */
+  session?: unknown
 }
 
 function serve(o: Opts = {}) {
@@ -93,6 +95,7 @@ function serve(o: Opts = {}) {
       if (p.includes('/api/ops/') && p.endsWith('/detail')) return reply(200, DETAIL)
       if (p.endsWith('/turns')) return reply(200, TURNS)
       if (p.includes('/api/turns/') && p.endsWith('/rows')) return reply(200, TURN_ROWS)
+      if (/^\/api\/sessions\/[^/]+$/.test(p)) return reply(200, o.session ?? fixtures.sessionDetail)
       if (p.endsWith('/find')) return reply(200, empty(u.searchParams.get('kind') ?? 'waits'))
       if (p.endsWith('/resolve')) return reply(200, { freshness: FRESH, row: { type: 'call', id: KID.id }, turn: T(2), depth: 1 })
       return reply(200, fixtures.sessionDetail)
@@ -212,6 +215,26 @@ describe('the agent blade (AGT-1)', () => {
     expect(screen.getByText('1 calls')).toBeTruthy()
     expect(screen.getByText('1 tools')).toBeTruthy()
     expect(screen.getByText('2 rows loaded')).toBeTruthy()
+  })
+
+  it('names the agent from the session agents list when no turn row matches (F2-2)', async () => {
+    const detail = structuredClone(fixtures.sessionDetail) as unknown as { agents: unknown[] }
+    detail.agents = [
+      ...detail.agents,
+      {
+        op: 'e0',
+        name: 'ask_opus',
+        agent_type: 'opus',
+        model: 'fixture-a',
+        calls: 7,
+        cost_usd: 0.42,
+        kinds: { reread: { tok: 1, usd: 0.01 }, new: { tok: 1, usd: 0.02 }, wrote: { tok: 1, usd: 0.01 } },
+        spawned_by: { call: `${T(2)}/llm_call/req_1`, turn: T(2) },
+      },
+    ]
+    serve({ session: detail })
+    mount('ag=e0')
+    expect(await screen.findByRole('heading', { name: 'ask_opus' })).toBeTruthy()
   })
 })
 

@@ -15,7 +15,8 @@ interface AgentsSectionProps {
   sessionKinds: Kinds
   /** The session's cost; Σ agent $ equals it (QRY-29a). Null while the session loads. */
   sessionCost: number | null
-  onOpenAgent: (op: string) => void
+  /** T1161 (A3): open an agent's blade beside the turn that spawned it. `turnOp` is `spawned_by.turn` (QRY-29a). */
+  onOpenAgent: (op: string, turnOp: string) => void
 }
 
 /**
@@ -39,9 +40,12 @@ export function AgentsSection({ agents, sessionKinds, sessionCost, onOpenAgent }
         <span />
         <span className="text-right">cost</span>
       </div>
-      {agents.map((a) => (
-        <AgentLine key={a.op} agent={a} scale={scale} sessionCost={sessionCost} onOpen={a.spawned_by === null ? null : () => onOpenAgent(a.op)} />
-      ))}
+      {agents.map((a) => {
+        const spawn = a.spawned_by
+        // FALLBACK-OK: QRY-29a (API-20 lists spawned_by.turn: null; with no turn to open beside it the row is passive)
+        const onOpen = spawn === null || spawn.turn === null ? null : () => onOpenAgent(a.op, spawn.turn!)
+        return <AgentLine key={a.op} agent={a} scale={scale} sessionCost={sessionCost} onOpen={onOpen} />
+      })}
       <div className="mt-1 grid items-center gap-x-3 border-t border-hair px-4" style={{ gridTemplateColumns: GRID, height: 32 }}>
         <span className="truncate font-medium text-ink1">session</span>
         <span className="text-right fig text-ink3">{fmt.count(sumCalls)}</span>

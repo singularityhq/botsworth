@@ -30,11 +30,18 @@ describe('T1161 AgentsSection (A3, QRY-29a)', () => {
     expect(screen.getByText('session')).toBeTruthy()
   })
 
-  it('opens the agent view on a subagent click; the main thread row is passive', () => {
+  it('opens the agent view on a subagent click, with its spawning turn; the main thread row is passive', () => {
     const onOpen = vi.fn()
     render(<AgentsSection agents={agents} sessionKinds={kinds(14.6, 10.1, 9.0)} sessionCost={33.27} onOpenAgent={onOpen} />)
     fireEvent.click(screen.getByRole('button', { name: /clerk/ }))
-    expect(onOpen).toHaveBeenCalledWith('s/eng/1#0')
+    expect(onOpen).toHaveBeenCalledWith('s/eng/1#0', 's/turn/1')
     expect(screen.queryByRole('button', { name: /main thread/ })).toBeNull()
+  })
+
+  it('keeps a subagent with no spawning turn passive (QRY-29a: spawned_by.turn is null)', () => {
+    const noTurn: AgentTotal = { ...agent('s/eng/2#0', 'drifter', 0.1, true), spawned_by: { call: 's/tool/c2', turn: null } }
+    render(<AgentsSection agents={[agents[0], noTurn]} sessionKinds={kinds(14.6, 10.1, 9.0)} sessionCost={33.23} onOpenAgent={() => {}} />)
+    expect(screen.getByText('drifter')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /drifter/ })).toBeNull()
   })
 })
