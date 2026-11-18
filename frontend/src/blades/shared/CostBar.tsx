@@ -63,9 +63,10 @@ export interface GhostBarProps {
  * bar says "not part of the sum" by its outline alone.
  */
 export function GhostBar({ usd, scale, track = 104, tip }: GhostBarProps) {
-  const w = usd === null ? 0 : costBarWidth(usd, scale, track)
-  if (w <= 0) return <span className="flex shrink-0 items-center justify-end" style={{ width: track }} aria-hidden="true" />
-  const clip = usd !== null && scale > 0 && usd > scale
+  // A zero estimate still draws its marker: the outline is the row's position, not a cost (QRY-30a note, ≈$0).
+  if (usd === null) return <span className="flex shrink-0 items-center justify-end" style={{ width: track }} aria-hidden="true" />
+  const w = costBarWidth(usd, scale, track)
+  const clip = scale > 0 && usd > scale
   return (
     <Tooltip content={tip}>
       <span className="flex h-2 shrink-0 items-center justify-end" style={{ width: track }}>
