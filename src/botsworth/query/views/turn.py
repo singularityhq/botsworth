@@ -48,6 +48,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import fields
+from pathlib import Path
 
 from botsworth.query import Db, NotFound, QueryError, _conn, shapes, wire
 from botsworth.query.outline import resolve_op
@@ -216,17 +217,25 @@ def _range(
 
 
 def turn_rows(
-    turn: str, from_ms: int | None = None, to_ms: int | None = None, db: Db = None
+    turn: str,
+    from_ms: int | None = None,
+    to_ms: int | None = None,
+    db: Db = None,
+    roots: dict[str, Path] | None = None,
 ) -> wire.TurnRows:
-    """QRY-31; API-22. `from_ms` and `to_ms` are given together or not at all."""
+    """QRY-31; API-22. `from_ms` and `to_ms` are given together or not at all. `roots` are the
+    pointer roots of the T1161 compaction summaries (absent: `pointer.DEFAULT_ROOTS`)."""
     rng = _range_args(from_ms, to_ms)
     with _conn(db) as conn:
         t = _main_turn(conn, turn)
         root = t["root_rowid"]
         forest = R.Forest(conn, root)
         scan = R.scan_turn(conn, forest, t["rowid"], rng)
-        builder = R.RowBuilder(conn, root, forest, scan)
+        est = costs.Costs(conn, root, roots)
+        builder = R.RowBuilder(conn, root, forest, scan, est)
         entries = builder.turn_entries(t["rowid"], R.turn_gaps(conn, root, t["op_id"]))
+        entries += builder.compaction_entries(t["op_id"])
+        entries.sort(key=lambda e: e.key)
         return wire.TurnRows(
             freshness=_fresh(conn),
             turn=_header(conn, t, scan),
@@ -263,7 +272,7 @@ def agent_rows(engagement: str, offset: int = 0, limit: int = 500, db: Db = None
                 f"agent row of {engagement!r} belongs to no turn (agent work with no causing turn)"
             )
         scan = R.scan_turn(conn, forest, cause_op["attr_turn_rowid"])
-        builder = R.RowBuilder(conn, op["root_rowid"], forest, scan)
+        builder = R.RowBuilder(conn, op["root_rowid"], forest, scan, costs.Costs(conn, op["root_rowid"]))
         entries = builder.group_entries(cause)
         page = entries[offset : offset + limit]
         return wire.AgentRowPage(

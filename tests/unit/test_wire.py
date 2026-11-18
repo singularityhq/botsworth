@@ -91,7 +91,7 @@ SPEC_KEYS: dict[str, list[str]] = {
     "IngestStatus": ["store_exists", "store_state", "freshness", "ingest", "sources", "last_run"],
     "NextTurn": ["turn", "kind", "origin", "label", "display_id"],
     "Stretch": ["start_ms", "end_ms", "dur_ms", "state", "substate", "turn", "next_turn", "running"],
-    "SessionDetail": ["freshness", "session"],
+    "SessionDetail": ["freshness", "session", "kinds", "agents"],
     "TurnRow": [
         "cost_usd",
         "cost_lower_bound",
@@ -115,6 +115,7 @@ SPEC_KEYS: dict[str, list[str]] = {
         "n_skill_loads",
         "n_failed",
         "agent_runs",
+        "kinds",
     ],
     "GapRow": [
         "start_ms",
@@ -151,6 +152,8 @@ SPEC_KEYS: dict[str, list[str]] = {
         "error_kind",
         "is_final",
         "steps",
+        "kinds",
+        "after_compaction",
     ],
     "ToolRow": [
         "type",
@@ -179,6 +182,7 @@ SPEC_KEYS: dict[str, list[str]] = {
         "max_silence_ms",
         "result_bytes",
         "src",
+        "carry",
     ],
     "AgentRow": [
         "cost_usd",
@@ -200,6 +204,7 @@ SPEC_KEYS: dict[str, list[str]] = {
         "run_ms",
         "n_rows",
         "runs",
+        "kinds",
     ],
     "TurnRows": ["freshness", "turn", "rows", "range"],
     "AgentRowPage": ["freshness", "total", "offset", "limit", "rows"],
@@ -218,6 +223,43 @@ SPEC_KEYS: dict[str, list[str]] = {
     ],
     "SourceResponse": ["freshness", "text", "total_bytes", "drift", "file", "locator", "block"],
 }
+
+
+NESTED_T1161: dict[str, list[str]] = {
+    "KindVal": ["tok", "usd"],
+    "Kinds": ["reread", "new", "wrote"],
+    "Carry": [
+        "request_tok",
+        "request_usd",
+        "result_tok",
+        "result_usd",
+        "reads",
+        "read_first_call",
+        "read_last_call",
+        "reread_usd",
+        "total_usd",
+    ],
+    "CompactionRow": [
+        "type",
+        "id",
+        "trigger",
+        "pre_tokens",
+        "post_tokens",
+        "duration_ms",
+        "ts_ms",
+        "way",
+        "cost_est_usd",
+        "read_before",
+        "read_after",
+        "write_after",
+    ],
+    "CostKindItem": ["label_key", "tok", "usd", "estimated", "op"],
+    "CostKind": ["tok", "usd", "rate_usd_per_mtok", "items"],
+    "CostKinds": ["reread", "new", "wrote"],
+    "SpawnedBy": ["call", "turn"],
+    "AgentTotal": ["op", "name", "agent_type", "model", "calls", "cost_usd", "kinds", "spawned_by"],
+}
+
 
 NESTED_KEYS: dict[str, list[str]] = {
     "RowRef": ["type", "id"],
@@ -352,6 +394,7 @@ NESTED_KEYS: dict[str, list[str]] = {
         "n_skill_loads",
         "n_failed",
         "agent_runs",
+        "kinds",
         "cost",
         "models_full",
         "text_src",
@@ -549,6 +592,8 @@ NESTED_KEYS: dict[str, list[str]] = {
     ],
 }
 
+NESTED_KEYS.update(NESTED_T1161)
+
 # Spec types the dataclasses are built from other names (a TS union member, or the same type renamed).
 UNION_MEMBERS = {
     "CallDetail": [
@@ -565,6 +610,8 @@ UNION_MEMBERS = {
         "speed_tok_s",
         "speed_basis",
         "sections",
+        "cost_kinds",
+        "usage_src",
     ],
     "ToolDetail": ["freshness", "kind", "position", "input_src", "output_src", "neighbours"],
     "AgentDetail": [
@@ -586,6 +633,7 @@ def _keys(cls: type) -> list[str]:
 
 def test_every_wire_type_has_spec_keys():
     expected = {**SPEC_KEYS, **NESTED_KEYS}
+
     expected.pop("Scope", None)  # Scope is an input type (query/scope.py)
     expected.pop("StoreState", None)
     for name, keys in expected.items():
@@ -632,13 +680,17 @@ def _tool() -> wire.ToolRow:
     )  # fmt: skip
 
 
+_KV = wire.KindVal(1, 0.5)
+_KINDS = wire.Kinds(_KV, _KV, _KV)
+
+
 def test_money_is_flat():
     row = wire.TurnRow(
         cost_usd=1.5, cost_lower_bound=True, n_unpriced=2, turn="t", display_id="T1", kind="human",
         origin="user", label="hi", start_ms=1, end_ms=2, wall_ms=1,
         time_split=wire.TimeSplit([wire.TimePart("model", None, 1)]), waiting_ms=0, cost_main=1.5,
         tok_total=10, n_llm_calls=1, models=[], n_agents=0, n_skill_loads=0,
-        n_failed=0, agent_runs=[],
+        n_failed=0, agent_runs=[], kinds=_KINDS,
     )  # fmt: skip
     body = json.loads(wire.to_json(row))
     assert "money" not in body

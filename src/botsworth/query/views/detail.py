@@ -135,7 +135,8 @@ def _sections(conn: sqlite3.Connection, call: sqlite3.Row) -> list[wire.CallSect
 def _call(conn: sqlite3.Connection, o: sqlite3.Row) -> wire.CallDetail:
     depth = engagement_depth(conn, o)
     own = R.steps_by_op(conn, [o["rowid"]]).get(o["rowid"], [])
-    row = R.call_row(o, own, min(depth, MAX_DEPTH))
+    est = costs.Costs(conn, o["root_rowid"])
+    row = R.call_row(o, own, min(depth, MAX_DEPTH), est)
     if o["dur_ms"] and o["dur_ms"] > 0 and o["out_tok"] is not None:
         speed, basis = o["out_tok"] / (o["dur_ms"] / 1000), row.time_prov
     else:
@@ -155,6 +156,8 @@ def _call(conn: sqlite3.Connection, o: sqlite3.Row) -> wire.CallDetail:
         speed_tok_s=speed,
         speed_basis=basis,
         sections=_sections(conn, o),
+        cost_kinds=est.cost_kinds(o),
+        usage_src=o["src"],
         # the detail's one context_tokens key comes from the op above
         **_own(row, ("type", "context_tokens")),
     )
@@ -218,7 +221,13 @@ def _tool(conn: sqlite3.Connection, o: sqlite3.Row) -> wire.ToolDetail:
     if steps and steps[0]["skill_load"]:
         # FALLBACK-OK: interfaces.md API-22 (`skill_via` is nullable)
         via = R.skill_via_by_step(conn, o["root_rowid"]).get(R.step_id(steps[0]))
-    row = R.tool_row(sel, steps, min(engagement_depth(conn, o), MAX_DEPTH), via)
+    row = R.tool_row(
+        sel,
+        steps,
+        min(engagement_depth(conn, o), MAX_DEPTH),
+        via,
+        costs.Costs(conn, o["root_rowid"]),
+    )
     return wire.ToolDetail(
         freshness=_fresh(conn),
         position=_position(conn, o, wire.RowRef("tool", o["op_id"]), o["attr_turn_rowid"], row.depth),

@@ -28,24 +28,26 @@ SPLIT = {"parts"}
 STRETCH = {"start_ms", "end_ms", "dur_ms", "state", "substate", "turn", "next_turn", "running"}
 CALL = MONEY | {
     "type", "id", "depth", "start_ms", "end_ms", "dur_ms", "time_prov", "model", "tok", "ttft_ms",
-    "stop_reason", "error_kind", "is_final", "steps", "context_tokens",
+    "stop_reason", "error_kind", "is_final", "steps", "context_tokens", "kinds", "after_compaction",
 }  # fmt: skip
 TOOL = {
     "type", "id", "depth", "step_id", "tool_name", "verb", "summary", "target", "command", "command_src",
     "file_path", "start_ms", "end_ms", "dur_ms", "time_prov", "status", "failed", "exit_code", "is_error",
-    "interrupted", "skill_load", "skill_via", "user_wait", "max_silence_ms", "result_bytes", "src",
+    "interrupted", "skill_load", "skill_via", "user_wait", "max_silence_ms", "result_bytes", "src", "carry",
 }  # fmt: skip
 AGENT = MONEY | {
     "type", "id", "depth", "caused_by", "mode", "description", "agent_names", "agent_type", "tok_total",
-    "n_llm_calls", "n_tool_calls", "n_errors", "models", "run_ms", "n_rows", "runs",
+    "n_llm_calls", "n_tool_calls", "n_errors", "models", "run_ms", "n_rows", "runs", "kinds",
 }  # fmt: skip
 GAP = STRETCH | {"type", "id"}
 TURN_ROW = MONEY | {
     "type", "turn", "display_id", "kind", "origin", "label", "start_ms", "end_ms", "wall_ms", "time_split",
     "waiting_ms", "cost_main", "tok_total", "n_llm_calls", "models", "n_agents", "n_skill_loads", "n_failed",
-    "agent_runs",
+    "agent_runs", "kinds",
 }  # fmt: skip
 HEADER = TURN_ROW | {"cost", "models_full", "text_src", "text_bytes", "n_turns_in_session"}
+COMP = {"type", "id", "trigger", "pre_tokens", "post_tokens", "duration_ms", "ts_ms", "way",
+        "cost_est_usd", "read_before", "read_after", "write_after"}  # fmt: skip
 BIN = {"cost_usd", "main_cost_usd", "tok_total", "state_ms"}
 
 

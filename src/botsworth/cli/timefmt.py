@@ -23,14 +23,27 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 ISO_FIELDS = frozenset(
-    ("last_ingest_ms", "started_ms", "ended_ms", "start_ms", "end_ms", "from_ms", "to_ms", "tail_from_ms")
+    (
+        "last_ingest_ms",
+        "started_ms",
+        "ended_ms",
+        "start_ms",
+        "end_ms",
+        "from_ms",
+        "to_ms",
+        "tail_from_ms",
+        "ts_ms",
+    )
 )
 DURATION_FIELDS = frozenset(
     (
         "model_ms", "ms", "wall_ms", "lost_ms", "active_ms", "dur_ms", "waiting_ms",
         "run_ms", "ttft_ms", "ttft_ms_mean", "max_silence_ms", "p50_ms", "p90_ms", "max_ms", "bin_ms",
+        "duration_ms",
     )
 )  # fmt: skip
+
+
 NESTED_FIELDS = frozenset(("state_ms",))  # a `TimeSplit` object, not a number
 
 

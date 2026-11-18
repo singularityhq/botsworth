@@ -58,7 +58,13 @@ function callDetail(c: ReturnType<typeof call>, sections: CallDetail['sections']
   return {
     freshness: FRESH, kind: 'call', position: { session: S, turn: T(1), display_id: 'T1', row: { type: 'call', id: c.id }, depth: 0 }, turn_cost_usd: 25,
     cost_in_usd: null, cost_out_usd: null, cost_cache_read_usd: null, cost_cache_write_usd: null, cost_basis: null, speed_tok_s: null,
-    speed_basis: 'present', sections, ...row, ...o,
+    speed_basis: 'present', sections,
+    cost_kinds: {
+      reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+      new: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+      wrote: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+    },
+    usage_src: 'src://said1', ...row, ...o,
   }
 }
 function toolDetail(t: ReturnType<typeof tool>, o: Partial<ToolDetail> = {}): ToolDetail {

@@ -66,6 +66,11 @@ QRY-11 — Null cost (design §4.7, invariant 6; SYS-32): sums skip null `cost_u
 
 QRY-12 — Duplicates (design §4.4): every leaf-level sum, count, histogram bin and finder hit uses owned leaves only (`duplicate_of IS NULL`). Turn cost is the attributed cost (`ops.attr_cost_usd`, DM-45); agent rows inside a turn use leaves with `attr_turn_rowid` = that turn (QRY-34).
 
+
+QRY-43 [T1161] — Cost kinds. Every cost-carrying row also carries `kinds`: `{reread: {tok, usd}, new: {tok, usd}, wrote: {tok, usd}}` over its owned llm_calls: `reread` = cache read, `new` = cache write + uncached input, `wrote` = output. Over calls that carry cost parts (the computed Claude/Codex prices) the three `usd` values sum to the row's `cost_usd` (tolerance 1e-9); a reported-only total (omp) has no parts, so every kind `usd` is null while `cost_usd` stays. `SessionDetail`, every `TurnRow`, `CallRow`, `AgentRow` and every `agents` row (QRY-29a) carries `kinds`.
+- QRY-43a [T1161] — Estimates are never in a sum. A `ToolRow.carry` (what the tool's request and result cost to write and re-read; method: request tokens = `input_chars` × the call's non-thinking output tokens per char, result tokens = `result_chars` × the next call's new-tokens-per-char ratio, re-reads = the calls after the next one up to the next compaction, rates = each call's own `cost_part / tokens`) is an estimate and is never added to any total; `carry` is null when the call has no successor or the store holds no sizes (Codex/omp). A compaction row's `cost_est_usd` (QRY-30a) is likewise never in a total.
+- QRY-43b [T1161] — `CallDetail.cost_kinds` names the parts of each kind: `wrote` → thinking (exact `reasoning_tok`), text ≈, one item per tool request ≈; `new` → uncached input (exact), one item per tool result of the previous call ≈; `reread` → one exact item. Each item is `{label_key, tok, usd, estimated, op?}`; the parts of a kind sum exactly to it (a trailing `remainder` item absorbs the estimate error). `CallDetail.usage_src` is the `src://` pointer of the call's assistant record.
+
 ### 1.5 Names and colours
 
 QRY-13 — Session name (D34; DM-10; SYS-30): `name` = `sessions.display_title` when not null; otherwise `<projects.name> · <first 8 chars of session_id>`. `title_source` is S2's value: `rename | generated | first_ask | fallback`. The UI applies SYS-30's looks by `title_source` (`fallback` gets the unnamed look). SYS-30's "command label" level is dropped (D37).
@@ -109,8 +114,11 @@ QRY-22 — Store state checks run first in every view function: no file → `Que
 | `detail` | `op` | `Detail` (union by `kind`) | API-24, CLI `detail` |
 | `find` | `session`, `kind`, `measure`, `text`, `limit = 2000` | `FindResult` | API-25, CLI `find` |
 | `ingest_state` | — | `IngestState` | API-30 |
+
 | `project_slow`, `session_breakdown`, `top_tasks` | §5.2 | `SlowReport`, `SessionBreakdown`, `TaskGroups` | CLI `slow`, `breakdown`, `tasks` (§5.2) |
 | `query`, `show`, `timeline`, `steps`, `source`, `outline`, `sessions`, `projects`, `availability` | as today (design §5, §5.2) | as today | [exists]; `steps`/`outline` change per QRY-2 |
+
+`session_turns` and `turn_rows` also take `roots: dict[str, Path] | None = None` [T1161]: the pointer roots for the compaction summaries (QRY-30a); absent, `pointer.DEFAULT_ROOTS`.
 
 QRY-23 — `period_summary(scope)`: totals of in-scope sessions with full figures (QRY-9); `n_sessions` (in scope), `n_sessions_period` (in period, passing only the automated rule; EXP-12 "of 212"), `n_automated_hidden` (automated sessions in the period under the other filters, 0 when `show_automated`); `projects` = per-project full-figure sums under the scope minus `projects` (QRY-8), ranked by cost descending then key; `first_day`/`last_day` = the first and last Day (in `Scope.tz`) with any in-scope-eligible bucket in the store (the "All time · Sep 22 – Oct 12" title, EXP-10); and `empty` (QRY-24).
   Invariant: `totals.cost_usd` = Σ `projects[].cost_usd` when no project filter is set; = Σ over `list_sessions` rows (all pages) of `cost_usd` always.
@@ -144,6 +152,10 @@ QRY-29 — `session_detail(session)` returns the session header (§3.6; SES-24�
 - `n_agents` = the number of distinct `agent_id` values over the session's engagements.
 - `n_skill_loads` = steps with `skill_load` set, plus slash `skill_invocation` events that have no step (DM-30; SES-55).
 
+QRY-29a [T1161] — `session_detail` also returns the cost-kind totals and the agent list:
+- `kinds` (QRY-43) of the session's owned llm_calls;
+- `agents`: the main thread first, then every engagement in start order, each `{op, name, agent_type, model, calls, cost_usd, kinds, spawned_by}`. `name` follows the TRN-33 rule (agent name, else type, else "agent"; the main thread is "main thread"); `model` is the engagement's dominant model by cost (null when its calls carry none); `spawned_by` is `{call, turn}` of the causing tool_call, null for the main thread. Invariant: Σ `agents[].cost_usd` = the session's `cost.cost_usd` over priced calls.
+
 QRY-30 — `session_turns(session, min_gap_ms)` returns every main turn and every gap row between turns, in time order (SES-34–37). Time order is `start_ms`, ties by `seq`, or by `pre` when `seq` is NULL (Codex ops carry no `seq`; the DM-24 rule, FX2-BE).
 - Harness turns are included with `kind = 'harness'` so the UI can fold them (D34; SES-35).
 - Turn order is `start_ms`, then `seq`. Turns with null `start_ms` (198 today, S2 §5) sort by `seq` among their neighbours.
@@ -161,6 +173,8 @@ QRY-30 — `session_turns(session, min_gap_ms)` returns every main turn and ever
 
   Scenario: Given session a11ce5e5, then a 1h02m gap row with `state = 'limit'` sits directly above the resume turn, and its `next_turn.label` starts with "I hit my usage limit" (SES-17).
 
+QRY-30a [T1161] — `session_turns` also returns, between the turns, one `CompactionRow` per stored `compaction` event of the session (after the turn its boundary record sits in, before the next turn). A `CompactionRow` is `{type: 'compaction', id: <event_id>, trigger: 'manual'|'auto'|'unknown', pre_tokens, post_tokens, duration_ms, ts_ms, way: 'summary'|'note', cost_est_usd, read_before, read_after, write_after}`. `way` is `'summary'` when an `isCompactSummary` record follows the boundary in the raw log (the compaction took a model call; `cost_est_usd` = `pre_tokens` × the call-before's cache-read rate + summary chars × 0.323 × its output rate, the low estimate), else `'note'` (plugin reload, no model call; `cost_est_usd` = 0, null when unpriceable). `read_before`/`read_after`/`write_after` are the cache-read of the call before the boundary and the cache-read/write of the call after. A missing raw log keeps `way = 'note'` and `cost_est_usd = null` (design §9). Never part of any total. Every `TurnRow` also carries `kinds` (QRY-43).
+
 QRY-31 — `turn_rows(turn, from_ms=None, to_ms=None)` returns the Ledger and Waterfall rows of one main turn, at depth 0, ordered as it ran (TRN-30–34; DM-46):
 - one `CallRow` per owned llm_call whose parent is this turn. It carries its own think, say and answer steps (`steps`) for the row name and the "final" tag (TRN-31);
 - one `ToolRow` per tool_call of those calls that caused no engagement (TRN-32);
@@ -168,6 +182,8 @@ QRY-31 — `turn_rows(turn, from_ms=None, to_ms=None)` returns the Ledger and Wa
 - one `GapRow` per stretch (any state) of 60 s or more that SES-37 attaches to this turn, with its `state` and `substate` (QRY-41). The UI applies its 2 min threshold (SES-16);
 - with `from_ms`/`to_ms` (a brushed zoom, TRN-24), `range` holds the clock-rule figures (SES-13): `cost`, `cost_main`, `cost_agents`, `time_split` over the range (computed by the DM-50 function, so a range equal to the span gives the stored span split), and per agent row `{row, cost_usd, tok_total, n_calls_in_range, n_calls}`. Without a range, `range` is null.
 - Invariant: Σ `CallRow.cost_usd` + Σ `AgentRow.cost_usd` = the turn's `attr_cost_usd`. Both sides skip nulls; tool rows and gaps carry no cost.
+
+QRY-31a [T1161] — the rows of a turn also carry the T1161 fields: every `CallRow` its `kinds` (QRY-43) and `after_compaction: boolean` (true on the first call after a compaction boundary); every `ToolRow` its `carry` (QRY-43a, null when the store holds no sizes or the call has no successor); every `AgentRow` its `kinds`. One `CompactionRow` (QRY-30a) sits between the calls the boundary separates, keyed by its `ts_ms`. Compaction rows and carries are never part of the QRY-31 invariant.
 
 QRY-32 — `agent_rows(engagement_or_row, offset, limit)` returns the rows inside one agent row (TRN-35). These are the call, tool, nested-agent and gap rows of the row's engagements, as it ran, each with `depth` = the nesting level (1–3; deeper rows report 3). Pages use `offset` (default 0) and `limit` (default 500, max 2000), with a `total`.
 
@@ -468,6 +484,28 @@ interface Stretch { start_ms: number; end_ms: number; dur_ms: number;
   running: { row: string; agent_name: string | null; start_ms: number; end_ms: number; cost_usd: number | null }[] }  // QRY-41
 ```
 
+
+T1161 shared cost-kind types (QRY-43; on every cost-carrying row):
+```ts
+type KindVal = { tok: number | null; usd: number | null }                          // null when unpriced/untokened
+interface Kinds { reread: KindVal; new: KindVal; wrote: KindVal }                  // reread = cache read, new = cache write + in, wrote = out
+interface AgentTotal { op: string; name: string; agent_type: string | null;        // QRY-29a; main thread first
+  model: string | null; calls: number; cost_usd: number | null; kinds: Kinds;
+  spawned_by: { call: string; turn: string | null } | null }
+interface CompactionRow { type: 'compaction'; id: string;                          // QRY-30a; never in a total
+  trigger: 'manual' | 'auto' | 'unknown'; pre_tokens: number | null; post_tokens: number | null;
+  duration_ms: number | null; ts_ms: number | null; way: 'summary' | 'note';
+  cost_est_usd: number | null; read_before: number | null; read_after: number | null; write_after: number | null }
+interface Carry { request_tok: number; request_usd: number;                        // QRY-43a; never in a total
+  result_tok: number; result_usd: number; reads: number;
+  read_first_call: number | null; read_last_call: number | null;
+  reread_usd: number; total_usd: number }
+interface CostKindItem { label_key: string; tok: number; usd: number; estimated: boolean; op?: string }
+interface CostKind { tok: number | null; usd: number | null; rate_usd_per_mtok: number | null;
+  items: CostKindItem[] }
+interface CostKinds { reread: CostKind; new: CostKind; wrote: CostKind }            // QRY-43b
+```
+
 API-20 — `GET /api/sessions/{session}` [new] returns `SessionDetail`:
 ```ts
 { freshness: Freshness,
@@ -483,7 +521,9 @@ API-20 — `GET /api/sessions/{session}` [new] returns `SessionDetail`:
     longest: Record<'model'|'tool'|'agents'|'you'|'agentmsg'|'limit'|'none',
                     { row: RowRef; turn: string; dur_ms: number } | null>,       // SES-27
     n_agents: number; n_skill_loads: number; n_failed: number; n_llm_calls: number;
-    models: ModelLine[] } }
+    models: ModelLine[] } },
+  kinds: Kinds,                                                                    // T1161 QRY-43
+  agents: AgentTotal[] }
 ```
 
 API-21 — `GET /api/sessions/{session}/turns?min_gap_ms=` [new] returns `TurnList`:
@@ -493,12 +533,12 @@ interface TurnRow extends Money {
   label: string; start_ms: number | null; end_ms: number | null;
   wall_ms: number | null; time_split: TimeSplit | null; waiting_ms: number | null;   // span (D37; SES-21)
   cost_main: number | null; tok_total: number | null; n_llm_calls: number;
-  models: { model: string; cost_usd: number | null }[];                              // main thread, by cost
-  n_agents: number; n_skill_loads: number; n_failed: number;
-  agent_runs: { engagement: string; agent_name: string | null; start_ms: number; end_ms: number }[] }  // SES-42 tails
+  agent_runs: { engagement: string; agent_name: string | null; start_ms: number; end_ms: number }[],  // SES-42 tails
+  kinds: Kinds }                                                                   // T1161 QRY-43
 interface GapRow extends Stretch { type: 'gap'; id: string }                         // id = gap-<start_ms>
-{ freshness: Freshness, items: (TurnRow | GapRow)[] }
+{ freshness: Freshness, items: (TurnRow | GapRow | CompactionRow)[] }
 ```
+
 `min_gap_ms` defaults to 120000 (SES-16), and its minimum is 60000 (the stored floor). Harness turns have `display_id: null`. Their span fields are null when their start is null.
 
 API-25 — `GET /api/sessions/{session}/find?kind=&measure=&text=&limit=` [new] returns `FindResult`:
@@ -536,7 +576,8 @@ interface CallRow extends Money { type: 'call'; id: string; depth: number; start
          out: number|null; reasoning: number|null; total: number|null };
   context_tokens: number | null;
   ttft_ms: number | null; stop_reason: string | null; error_kind: string | null; is_final: boolean;
-  steps: { step_id: string; verb: 'think'|'say'|'answer'; summary: string; snippet: string }[] }  // TRN-31 name
+  steps: { step_id: string; verb: 'think'|'say'|'answer'; summary: string; snippet: string }[];  // TRN-31 name
+  kinds: Kinds; after_compaction: boolean }                                        // T1161 QRY-43, QRY-31a
 interface ToolRow { type: 'tool'; id: string; depth: number; step_id: string | null; tool_name: string | null;
   verb: string; summary: string; target: string;
   command: string | null;        // stored 160-char preview (D39; D42)
@@ -545,16 +586,18 @@ interface ToolRow { type: 'tool'; id: string; depth: number; step_id: string | n
   start_ms: number; end_ms: number | null; dur_ms: number | null; time_prov: Provenance;
   status: string | null; failed: boolean; exit_code: number | null; is_error: boolean; interrupted: boolean;
   skill_load: string | null; skill_via: 'tool' | 'read' | 'slash' | null;   // "skill loaded" / "SKILL.md read"
-  user_wait: 'ask' | 'permission' | null; max_silence_ms: number | null; result_bytes: number | null; src: string }
+  user_wait: 'ask' | 'permission' | null; max_silence_ms: number | null; result_bytes: number | null; src: string;
+  carry: Carry | null }                                                            // T1161 QRY-43a
 interface AgentRow extends Money { type: 'agent'; id: string; depth: number; caused_by: string;
   mode: 'started' | 'messaged'; description: string | null; agent_names: string[];
   agent_type: string | null; tok_total: number | null; n_llm_calls: number; n_tool_calls: number;
   n_errors: number; models: string[]; run_ms: number; n_rows: number;
-  runs: { engagement: string; agent_name: string | null; start_ms: number; end_ms: number; wall_ms: number }[] }
+  runs: { engagement: string; agent_name: string | null; start_ms: number; end_ms: number; wall_ms: number }[];
+  kinds: Kinds }                                                                   // T1161 QRY-43
 { freshness: Freshness,
   turn: TurnRow & { cost: Money & { main: number | null; agents: number | null }; models_full: ModelLine[];
                     text_src: string; text_bytes: number | null; n_turns_in_session: number },
-  rows: (CallRow | ToolRow | AgentRow | GapRow)[],          // As it ran, depth 0
+  rows: (CallRow | ToolRow | AgentRow | GapRow | CompactionRow)[],          // As it ran, depth 0; compactions T1161 QRY-31a
   range: null | { from_ms: number; to_ms: number; cost: Money; cost_main: number | null; cost_agents: number | null;
                   time_split: TimeSplit;
                   agents: { row: string; cost_usd: number | null; tok_total: number | null;
@@ -575,7 +618,8 @@ type Detail =
        cost_cache_write_usd: number|null; cost_basis: string | null; context_tokens: number | null;
        speed_tok_s: number | null; speed_basis: Provenance;
        sections: { part: 'thinking' | 'text' | 'tool_use'; src: string; snippet: string;
-                   bytes: number | null; row: RowRef | null }[] } & Omit<CallRow, 'type'>)
+                   bytes: number | null; row: RowRef | null }[];
+       cost_kinds: CostKinds; usage_src: string } & Omit<CallRow, 'type'>)   // T1161 QRY-43b
   | ({ freshness: Freshness; kind: 'tool'; position: Position; input_src: string; output_src: string;
        neighbours: { before: (CallRow|ToolRow|AgentRow|GapRow)[]; after: (CallRow|ToolRow|AgentRow|GapRow)[] } }
      & Omit<ToolRow, 'type'>)

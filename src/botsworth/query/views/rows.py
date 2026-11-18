@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from botsworth.query import wire
+from botsworth.query.views import costs
 from botsworth.query.views.common import money
 from botsworth.query.views.session import MAX_DEPTH
 from botsworth.query.views.session import gap_row as stretch_gap_row
@@ -136,8 +137,11 @@ def _time_prov(row: sqlite3.Row) -> str:
     return row["time_prov"] if row["time_prov"] is not None else "missing"
 
 
-def call_row(row: sqlite3.Row, steps: Sequence[sqlite3.Row], depth: int) -> wire.CallRow:
-    """A `CallRow` (QRY-31, TRN-31) for an owned llm_call `row`; `steps` are the steps of the call itself."""
+def call_row(
+    row: sqlite3.Row, steps: Sequence[sqlite3.Row], depth: int, est: costs.Costs | None = None
+) -> wire.CallRow:
+    """A `CallRow` (QRY-31, TRN-31) for an owned llm_call `row`; `steps` are the steps of the call itself.
+    `est` supplies the T1161 fields: the row's cost kinds and `after_compaction`."""
     assert row["start_ms"] is not None and row["end_ms"] is not None, f"call {row['op_id']} has no times"
     own = [s for s in steps if s["verb"] in _CALL_VERBS]
     unpriced = row["cost_usd"] is None
@@ -172,13 +176,20 @@ def call_row(row: sqlite3.Row, steps: Sequence[sqlite3.Row], depth: int) -> wire
         error_kind=row["error_kind"],
         is_final=any(s["verb"] == "answer" for s in own),
         steps=[wire.CallStep(step_id(s), s["verb"], _text(s["summary"]), _text(s["snippet"])) for s in own],
+        kinds=costs.kinds_of_row(row),
+        after_compaction=est.after_compaction(row["rowid"]) if est is not None else False,
     )
 
 
 def tool_row(
-    row: sqlite3.Row, steps: Sequence[sqlite3.Row], depth: int, skill_via: str | None = None
+    row: sqlite3.Row,
+    steps: Sequence[sqlite3.Row],
+    depth: int,
+    skill_via: str | None = None,
+    est: costs.Costs | None = None,
 ) -> wire.ToolRow:
-    """A `ToolRow` (QRY-31, TRN-32) for an owned tool_call `row` (an `OP_SELECT` row) and its `steps`."""
+    """A `ToolRow` (QRY-31, TRN-32) for an owned tool_call `row` (an `OP_SELECT` row) and its `steps`.
+    `est` supplies the T1161 carry estimate (absent: `carry` is null)."""
     assert row["start_ms"] is not None, f"tool_call {row['op_id']} has no start"
     step = steps[0] if steps else None
     status, failed = tool_status(row, step)
@@ -219,6 +230,7 @@ def tool_row(
         max_silence_ms=row["max_silence_ms"],
         result_bytes=row["result_bytes"],
         src=row["src"],
+        carry=est.carry(row) if est is not None else None,
     )
 
 
@@ -322,6 +334,13 @@ class Agg:
     rng_cost: float = 0.0
     rng_tok: int = 0
     rng_n_tok: int = 0
+    reread_tok: int = 0
+    reread_usd: float = 0.0
+    new_tok: int = 0
+    new_usd: float = 0.0
+    wrote_tok: int = 0
+    wrote_usd: float = 0.0
+    n_parts: int = 0
 
     def add(self, leaf: sqlite3.Row, failed: bool, rng: tuple[int, int] | None) -> None:
         if leaf["kind"] == "tool_call":
@@ -332,6 +351,19 @@ class Agg:
         if leaf["cost_usd"] is not None:
             self.n_priced += 1
             self.cost += leaf["cost_usd"]
+            self.reread_usd += leaf["cost_cache_read_usd"] or 0.0
+            self.new_usd += (leaf["cost_in_usd"] or 0.0) + (leaf["cost_cache_write_usd"] or 0.0)
+            self.wrote_usd += leaf["cost_out_usd"] or 0.0
+        if (
+            leaf["cost_in_usd"] is not None
+            or leaf["cost_cache_read_usd"] is not None
+            or leaf["cost_out_usd"] is not None
+            or leaf["cost_cache_write_usd"] is not None
+        ):
+            self.n_parts += 1
+        self.wrote_tok += leaf["out_tok"] or 0
+        if leaf["in_tok"] is not None or leaf["cache_write_tok"] is not None:
+            self.new_tok += (leaf["in_tok"] or 0) + (leaf["cache_write_tok"] or 0)
         if leaf["tok_total"] is not None:
             self.n_tok += 1
             self.tok += leaf["tok_total"]
@@ -362,6 +394,19 @@ class Agg:
             self.rng_cost if self.rng_n else None, self.rng_priced < self.rng_n, self.rng_n - self.rng_priced
         )
 
+    @property
+    def kinds(self) -> wire.Kinds:
+        """T1161: the three cost kinds of everything this aggregate counted."""
+        return costs.kinds_from_sums(
+            self.reread_tok,
+            self.reread_usd,
+            self.new_tok,
+            self.new_usd,
+            self.wrote_tok,
+            self.wrote_usd,
+            self.n_parts,
+        )
+
 
 @dataclass
 class TurnScan:
@@ -381,7 +426,8 @@ def scan_turn(
     for leaf in conn.execute(
         """
         SELECT o.kind, o.pre, o.cost_usd, o.tok_total, o.model, o.start_ms, o.agent_id, o.is_error,
-               o.exit_code, o.interrupted,
+               o.exit_code, o.interrupted, o.cache_read_tok, o.cache_write_tok, o.in_tok, o.out_tok,
+               o.cost_in_usd, o.cost_out_usd, o.cost_cache_read_usd, o.cost_cache_write_usd,
                CASE WHEN o.kind = 'tool_call'
                     THEN (SELECT outcome FROM steps s WHERE s.op_rowid = o.rowid ORDER BY s.ordinal LIMIT 1)
                END AS outcome
@@ -452,21 +498,29 @@ def _agent_row(
         run_ms=union_ms((e["start_ms"], e["end_ms"]) for e in engagements),
         n_rows=agg.direct,
         runs=runs,
+        kinds=agg.kinds,
     )
 
 
 @dataclass
 class _Entry:
     key: tuple
-    kind: str  # call | tool | agent | gap
+    kind: str  # call | tool | agent | gap | compaction (T1161)
     row: Any  # an OP_SELECT row, or a wire.Stretch for a gap
 
 
 class RowBuilder:
     """Builds ordered rows of one session from a `TurnScan` (the aggregates of the turn they belong to)."""
 
-    def __init__(self, conn: sqlite3.Connection, root_rowid: int, forest: Forest, scan: TurnScan) -> None:
-        self.conn, self.root, self.forest, self.scan = conn, root_rowid, forest, scan
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        root_rowid: int,
+        forest: Forest,
+        scan: TurnScan,
+        est: costs.Costs | None = None,
+    ) -> None:
+        self.conn, self.root, self.forest, self.scan, self.est = conn, root_rowid, forest, scan, est
         self._skill_via: dict[str, str] | None = None
 
     # entries
@@ -485,6 +539,16 @@ class RowBuilder:
                 list(part),
             ).fetchall()
         return self._entries(calls, tools, gaps)
+
+    def compaction_entries(self, turn_op_id: str) -> list[_Entry]:
+        """The T1161 compaction rows of the turn, keyed between the calls they sit between."""
+        if self.est is None:
+            return []
+        return [
+            _Entry((c.ts_ms, 1, 0), "compaction", c.row)
+            for c in self.est.compactions()
+            if c.turn_op_id == turn_op_id
+        ]
 
     def group_entries(self, cause_rowid: int) -> list[_Entry]:
         """The direct rows of an agent row: leaves whose nearest engagement is one of its engagements."""
@@ -521,22 +585,25 @@ class RowBuilder:
     def build(self, entries: Sequence[_Entry], depth: int, expand: int = 0) -> list[AnyRow]:
         """Wire rows for `entries`, reported at nesting `depth`. With `expand` > 0 an agent row is followed by
         its own rows (one level deeper), down to `expand` levels."""
-        ids = [e.row["rowid"] for e in entries if e.kind != "gap"]
+
+        ids = [e.row["rowid"] for e in entries if e.kind not in ("gap", "compaction")]
         steps = steps_by_op(self.conn, ids)
         if self._skill_via is None and any(s["skill_load"] for ss in steps.values() for s in ss):
             self._skill_via = skill_via_by_step(self.conn, self.root)
         via = self._skill_via or {}
         rows: list[AnyRow] = []
         for e in entries:
-            if e.kind == "gap":
+            if e.kind == "compaction":
+                rows.append(e.row)
+            elif e.kind == "gap":
                 rows.append(gap_row(e.row))
             elif e.kind == "call":
-                rows.append(call_row(e.row, steps.get(e.row["rowid"], ()), min(depth, MAX_DEPTH)))
+                rows.append(call_row(e.row, steps.get(e.row["rowid"], ()), min(depth, MAX_DEPTH), self.est))
             elif e.kind == "tool":
                 st = steps.get(e.row["rowid"], ())
                 # FALLBACK-OK: interfaces.md API-22 (`skill_via` is nullable)
                 sv = via.get(step_id(st[0])) if st and st[0]["skill_load"] else None
-                rows.append(tool_row(e.row, st, min(depth, MAX_DEPTH), sv))
+                rows.append(tool_row(e.row, st, min(depth, MAX_DEPTH), sv, self.est))
             else:
                 cause = e.row
                 st = steps.get(cause["rowid"], ())
@@ -574,7 +641,7 @@ def rows_as_ran(
     turn = conn.execute("SELECT op_id, root_rowid FROM ops WHERE rowid = ?", (turn_rowid,)).fetchone()
     root = turn["root_rowid"]
     forest = Forest(conn, root)
-    builder = RowBuilder(conn, root, forest, scan_turn(conn, forest, turn_rowid))
+    builder = RowBuilder(conn, root, forest, scan_turn(conn, forest, turn_rowid), costs.Costs(conn, root))
     gaps = stretches if stretches is not None else stretches_for(conn, root)
     return builder.build(
         builder.turn_entries(turn_rowid, [g for g in gaps if g.turn == turn["op_id"]]), 0, depth

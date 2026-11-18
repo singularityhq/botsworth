@@ -46,6 +46,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from botsworth.query import Db, NotFound, QueryError, _conn, shapes, wire, zone
+from botsworth.query.views import costs
 from botsworth.query.views.common import (
     lookup_session,
     money,
@@ -184,6 +185,33 @@ def _turn_facts(conn: sqlite3.Connection, root: int) -> dict[str, dict]:
         runs[r["turn"]].append(r)
         causes[r["turn"]].add(r["cause"])
     skills = _skill_loads_by_turn(conn, root)
+    turn_kinds: dict[int, wire.Kinds] = {}
+    for r in conn.execute(
+        """
+        SELECT attr_turn_rowid AS tid, total(cache_read_tok) AS reread_tok,
+               total(cost_cache_read_usd) AS reread_usd,
+               total(in_tok) + total(cache_write_tok) AS new_tok,
+               total(cost_in_usd) + total(cost_cache_write_usd) AS new_usd,
+               total(out_tok) AS wrote_tok, total(cost_out_usd) AS wrote_usd,
+               sum(CASE WHEN cost_in_usd IS NOT NULL OR cost_cache_read_usd IS NOT NULL
+                          OR cost_out_usd IS NOT NULL OR cost_cache_write_usd IS NOT NULL
+                     THEN 1 ELSE 0 END) AS priced
+        FROM ops
+        WHERE root_rowid = ? AND kind = 'llm_call' AND duplicate_of IS NULL
+          AND attr_turn_rowid IS NOT NULL
+        GROUP BY attr_turn_rowid
+        """,
+        (root,),
+    ).fetchall():
+        turn_kinds[r["tid"]] = costs.kinds_from_sums(
+            r["reread_tok"],
+            r["reread_usd"],
+            r["new_tok"],
+            r["new_usd"],
+            r["wrote_tok"],
+            r["wrote_usd"],
+            r["priced"],
+        )
     return {
         "spans": stored_split(conn, root, "span"),
         "main": main,
@@ -192,6 +220,7 @@ def _turn_facts(conn: sqlite3.Connection, root: int) -> dict[str, dict]:
         "runs": runs,
         "causes": causes,
         "skills": skills,
+        "kinds": turn_kinds,
     }
 
 
@@ -256,6 +285,8 @@ def _turn_row(turn: sqlite3.Row, facts: dict[str, dict]) -> wire.TurnRow:
             wire.AgentRun(r["op_id"], r["agent_name"], r["start_ms"], r["end_ms"])
             for r in facts["runs"].get(tid, ())
         ],
+        kinds=facts["kinds"].get(tid)
+        or wire.Kinds(wire.KindVal(None, None), wire.KindVal(None, None), wire.KindVal(None, None)),
     )
 
 
@@ -274,8 +305,11 @@ def _is_gap_row(s: wire.Stretch, min_gap_ms: int) -> bool:
     )
 
 
-def session_turns(session: str, min_gap_ms: int = 120000, db: Db = None) -> wire.TurnList:
-    """QRY-30; API-21. `min_gap_ms` is at least 60000."""
+def session_turns(
+    session: str, min_gap_ms: int = 120000, db: Db = None, roots: dict[str, Path] | None = None
+) -> wire.TurnList:
+    """QRY-30; API-21. `min_gap_ms` is at least 60000. `roots` are the pointer roots of the
+    T1161 compaction summaries (absent: `pointer.DEFAULT_ROOTS`)."""
     if min_gap_ms < MIN_GAP_MS:
         raise QueryError(f"min_gap_ms {min_gap_ms} is below the stored floor {MIN_GAP_MS}")
     with _conn(db) as conn:
@@ -283,7 +317,8 @@ def session_turns(session: str, min_gap_ms: int = 120000, db: Db = None) -> wire
         root = s["rowid"]
         turns = _main_turns(conn, root)
         facts = _turn_facts(conn, root)
-        keyed: list[tuple[tuple[int, int, int], wire.TurnRow | wire.GapRow]] = []
+        est = costs.Costs(conn, root, roots)
+        keyed: list[tuple[tuple[int, int, int], wire.TurnRow | wire.GapRow | wire.CompactionRow]] = []
         eff = {t["rowid"]: i for i, t in enumerate(turns)}
         position = {t["start_ms"]: eff[t["rowid"]] for t in reversed(turns) if t["start_ms"] is not None}
         for t in turns:
@@ -299,6 +334,11 @@ def session_turns(session: str, min_gap_ms: int = 120000, db: Db = None) -> wire
                     (eff[t["rowid"]] for t in turns if (t["start_ms"] or 0) > g.start_ms), len(turns)
                 )
             keyed.append(((before, 0, 0), gap_row(g)))
+        by_turn = {t["op_id"]: eff[t["rowid"]] for t in turns}
+        for c in est.compactions():
+            # a compaction row sits after the turn its boundary record is in, before the next turn
+            at = by_turn.get(c.turn_op_id, len(turns))
+            keyed.append(((at, 2, c.ts_ms or 0), c.row))
         keyed.sort(key=lambda kv: kv[0])
         return wire.TurnList(wire.Freshness(**shapes.freshness(conn)), [item for _, item in keyed])
 
@@ -465,7 +505,12 @@ def session_detail(session: str, db: Db = None, tz: str | None = None) -> wire.S
             n_llm_calls=s["n_llm_calls"],
             models=model_lines(conn, "o.root_rowid = ?", (root,)),
         )
-        return wire.SessionDetail(wire.Freshness(**shapes.freshness(conn)), info)
+        return wire.SessionDetail(
+            wire.Freshness(**shapes.freshness(conn)),
+            info,
+            kinds=costs.kinds_sql(conn, "root_rowid = ?", (root,)),
+            agents=costs.agent_totals(conn, root),
+        )
 
 
 # ── QRY-38a ──────────────────────────────────────────────────────────────────

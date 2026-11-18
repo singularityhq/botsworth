@@ -206,6 +206,67 @@ export interface Stretch {
 
 export type LongestState = WallState
 
+
+// T1161 cost kinds (interfaces.md §3.6 shared, QRY-43)
+export type KindVal = { tok: number | null; usd: number | null }
+export interface Kinds {
+  reread: KindVal
+  new: KindVal
+  wrote: KindVal
+}
+export interface AgentTotal {
+  op: string
+  name: string
+  agent_type: string | null
+  model: string | null
+  calls: number
+  cost_usd: number | null
+  kinds: Kinds
+  spawned_by: { call: string; turn: string | null } | null
+}
+export interface CompactionRow {
+  type: 'compaction'
+  id: string
+  trigger: 'manual' | 'auto' | 'unknown'
+  pre_tokens: number | null
+  post_tokens: number | null
+  duration_ms: number | null
+  ts_ms: number | null
+  way: 'summary' | 'note'
+  cost_est_usd: number | null
+  read_before: number | null
+  read_after: number | null
+  write_after: number | null
+}
+export interface Carry {
+  request_tok: number
+  request_usd: number
+  result_tok: number
+  result_usd: number
+  reads: number
+  read_first_call: number | null
+  read_last_call: number | null
+  reread_usd: number
+  total_usd: number
+}
+export interface CostKindItem {
+  label_key: string
+  tok: number
+  usd: number
+  estimated: boolean
+  op?: string
+}
+export interface CostKind {
+  tok: number | null
+  usd: number | null
+  rate_usd_per_mtok: number | null
+  items: CostKindItem[]
+}
+export interface CostKinds {
+  reread: CostKind
+  new: CostKind
+  wrote: CostKind
+}
 export interface SessionDetail {
   freshness: Freshness
   session: ProjectRef & {
@@ -237,6 +298,8 @@ export interface SessionDetail {
     n_llm_calls: number
     models: ModelLine[]
   }
+  kinds: Kinds // T1161 QRY-43
+  agents: AgentTotal[] // T1161 QRY-29a
 }
 
 export interface TurnRow extends Money {
@@ -259,6 +322,7 @@ export interface TurnRow extends Money {
   n_skill_loads: number
   n_failed: number
   agent_runs: { engagement: string; agent_name: string | null; start_ms: number; end_ms: number }[]
+  kinds: Kinds
 }
 
 export interface GapRow extends Stretch {
@@ -268,6 +332,8 @@ export interface GapRow extends Stretch {
 
 export interface TurnList {
   freshness: Freshness
+  // T1161: the wire also carries `CompactionRow` between turns (interfaces.md API-21);
+  // G3 widens this union when it renders them
   items: (TurnRow | GapRow)[]
 }
 
@@ -345,6 +411,8 @@ export interface CallRow extends Money {
   error_kind: string | null
   is_final: boolean
   steps: { step_id: string; verb: 'think' | 'say' | 'answer'; summary: string; snippet: string }[]
+  kinds: Kinds
+  after_compaction: boolean
 }
 
 export interface ToolRow {
@@ -374,6 +442,7 @@ export interface ToolRow {
   max_silence_ms: number | null
   result_bytes: number | null
   src: string
+  carry: Carry | null
 }
 
 export interface AgentRow extends Money {
@@ -393,8 +462,11 @@ export interface AgentRow extends Money {
   run_ms: number
   n_rows: number
   runs: { engagement: string; agent_name: string | null; start_ms: number; end_ms: number; wall_ms: number }[]
+  kinds: Kinds
 }
 
+// T1161: the wire also carries `CompactionRow` between a turn's calls (interfaces.md API-22);
+// G3 widens this union when it renders them
 export type AnyRow = CallRow | ToolRow | AgentRow | GapRow
 
 export interface TurnRows {
@@ -462,6 +534,8 @@ export type CallDetail = {
     bytes: number | null
     row: RowRef | null
   }[]
+  cost_kinds: CostKinds // T1161 QRY-43b
+  usage_src: string
 } & Omit<CallRow, 'type'>
 
 export type ToolDetail = {

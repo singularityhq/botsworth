@@ -44,6 +44,116 @@ class Money:
     cost_lower_bound: bool
     n_unpriced: int
 
+# ── §3.3 shared (T1161 cost kinds) ────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class KindVal:
+    """T1161: one cost kind's tokens and USD; both null when the row is unpriced/untokened.
+    `reread` = cache read; `new` = cache write + uncached input; `wrote` = output."""
+
+    tok: int | None
+    usd: float | None
+
+
+@dataclass(frozen=True)
+class Kinds:
+    """T1161: the three cost kinds of one row (interfaces.md §3.3). `reread.usd + new.usd + wrote.usd`
+    equals the row's `cost_usd` over priced calls (1e-9)."""
+
+    reread: KindVal
+    new: KindVal
+    wrote: KindVal
+
+
+@dataclass(frozen=True)
+class Carry:
+    """T1161 estimate (interfaces.md API-22 `ToolRow.carry`): what a tool row's request and result cost
+    to write and to re-read. Never part of a sum. Null when the call has no successor."""
+
+    request_tok: float
+    request_usd: float
+    result_tok: float
+    result_usd: float
+    reads: int
+    read_first_call: int | None
+    read_last_call: int | None
+    reread_usd: float
+    total_usd: float
+
+
+@dataclass(frozen=True)
+class CostKindItem:
+    """T1161: one named part of a cost kind (interfaces.md API-24 `CallDetail.cost_kinds`)."""
+
+    label_key: str
+    tok: float
+    usd: float
+    estimated: bool
+    op: str | None = None
+
+
+@dataclass(frozen=True)
+class CostKind:
+    """T1161: one kind of `CallDetail.cost_kinds`: the kind's own tokens/USD/rate, then its named
+    parts, whose USD sums exactly to `usd` (the trailing remainder item absorbs the estimate error)."""
+
+    tok: int | None
+    usd: float | None
+    rate_usd_per_mtok: float | None
+    items: list[CostKindItem]
+
+
+@dataclass(frozen=True)
+class CostKinds:
+    reread: CostKind
+    new: CostKind
+    wrote: CostKind
+
+
+@dataclass(frozen=True)
+class SpawnedBy:
+    """T1161: the main-thread call that opened an agent's engagement, and the turn it sits in."""
+
+    call: str
+    turn: str | None
+
+
+@dataclass(frozen=True)
+class AgentTotal:
+    """T1161 (interfaces.md API-20 `SessionDetail.agents`): the main thread, then one row per subagent
+    engagement. `cost_usd` sums to the session total. `model` is the engagement's dominant model by
+    cost (null when its calls carry none). `kinds` follows `Kinds`."""
+
+    op: str
+    name: str
+    agent_type: str | None
+    model: str | None
+    calls: int
+    cost_usd: float | None
+    kinds: Kinds
+    spawned_by: SpawnedBy | None
+
+
+@dataclass(frozen=True)
+class CompactionRow:
+    """T1161 (interfaces.md API-21/API-22): one `compaction` event as a row. `way` is `summary` when an
+    `isCompactSummary` record follows the boundary (a model call), else `note` (plugin reload).
+    `cost_est_usd` is the low estimate, never part of a sum. `read_before` is the cache read of the
+    call before the boundary; `read_after`/`write_after` the cache read/write of the call after."""
+
+    type: str = field(default="compaction", kw_only=True)
+    id: str
+    trigger: str
+    pre_tokens: int | None
+    post_tokens: int | None
+    duration_ms: int | None
+    ts_ms: int | None
+    way: str
+    cost_est_usd: float | None
+    read_before: int | None
+    read_after: int | None
+    write_after: int | None
 
 @dataclass(frozen=True)
 class TimePart:
@@ -448,6 +558,8 @@ class SessionInfo:
 class SessionDetail:
     freshness: Freshness
     session: SessionInfo
+    kinds: Kinds
+    agents: list[AgentTotal]
 
 
 @dataclass(frozen=True)
@@ -488,6 +600,7 @@ class TurnRow:
     n_skill_loads: int
     n_failed: int
     agent_runs: list[AgentRun]
+    kinds: Kinds
 
 
 @dataclass(frozen=True)
@@ -509,7 +622,7 @@ class GapRow:
 @dataclass(frozen=True)
 class TurnList:
     freshness: Freshness
-    items: list[TurnRow | GapRow]
+    items: list[TurnRow | GapRow | CompactionRow]
 
 
 @dataclass(frozen=True)
@@ -644,6 +757,8 @@ class CallRow:
     error_kind: str | None
     is_final: bool
     steps: list[CallStep]
+    kinds: Kinds
+    after_compaction: bool = field(default=False, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -674,6 +789,7 @@ class ToolRow:
     max_silence_ms: int | None
     result_bytes: int | None
     src: str
+    carry: Carry | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -706,6 +822,7 @@ class AgentRow:
     run_ms: int
     n_rows: int
     runs: list[AgentRowRun]
+    kinds: Kinds
 
 
 @dataclass(frozen=True)
@@ -743,6 +860,7 @@ class TurnHeader:
     n_skill_loads: int
     n_failed: int
     agent_runs: list[AgentRun]
+    kinds: Kinds
     cost: TurnCost
     models_full: list[ModelLine]
     text_src: str
@@ -770,7 +888,7 @@ class TurnRange:
     agents: list[RangeAgent]
 
 
-AnyRow = CallRow | ToolRow | AgentRow | GapRow
+AnyRow = CallRow | ToolRow | AgentRow | GapRow | CompactionRow
 
 
 @dataclass(frozen=True)
@@ -828,6 +946,8 @@ class CallDetail:
     speed_tok_s: float | None
     speed_basis: str
     sections: list[CallSection]
+    cost_kinds: CostKinds
+    usage_src: str
     cost_usd: float | None
     cost_lower_bound: bool
     n_unpriced: int
@@ -844,6 +964,8 @@ class CallDetail:
     error_kind: str | None
     is_final: bool
     steps: list[CallStep]
+    kinds: Kinds
+    after_compaction: bool = field(default=False, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -887,6 +1009,7 @@ class ToolDetail:
     max_silence_ms: int | None
     result_bytes: int | None
     src: str
+    carry: Carry | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -934,6 +1057,7 @@ class AgentDetail:
     models: list[str]
     run_ms: int
     n_rows: int
+    kinds: Kinds
 
 
 @dataclass(frozen=True)

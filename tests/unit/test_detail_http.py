@@ -33,22 +33,24 @@ MONEY = {"cost_usd", "cost_lower_bound", "n_unpriced"}
 POSITION = {"session", "turn", "display_id", "row", "depth"}
 CALL_ROW = MONEY | {
     "id", "depth", "start_ms", "end_ms", "dur_ms", "time_prov", "model", "tok", "ttft_ms", "stop_reason",
-    "error_kind", "is_final", "steps", "context_tokens",
+    "error_kind", "is_final", "steps", "context_tokens", "kinds", "after_compaction",
 }  # fmt: skip
 TOOL_ROW = {
     "id", "depth", "step_id", "tool_name", "verb", "summary", "target", "command", "command_src", "file_path",
     "start_ms", "end_ms", "dur_ms", "time_prov", "status", "failed", "exit_code", "is_error", "interrupted",
-    "skill_load", "skill_via", "user_wait", "max_silence_ms", "result_bytes", "src",
+    "skill_load", "skill_via", "user_wait", "max_silence_ms", "result_bytes", "src", "carry",
 }  # fmt: skip
 AGENT_ROW = MONEY | {
     "id", "depth", "caused_by", "mode", "description", "agent_names", "agent_type", "tok_total",
-    "n_llm_calls", "n_tool_calls", "n_errors", "models", "run_ms", "n_rows",
+    "n_llm_calls", "n_tool_calls", "n_errors", "models", "run_ms", "n_rows", "kinds",
 }  # fmt: skip
 CALL_DETAIL = (
     CALL_ROW
     | {"freshness", "kind", "position", "turn_cost_usd", "cost_in_usd", "cost_out_usd", "cost_cache_read_usd"}
     | {"cost_cache_write_usd", "cost_basis", "context_tokens", "speed_tok_s", "speed_basis", "sections"}
-)
+    | {"cost_kinds", "usage_src"}
+)  # fmt: skip
+
 TOOL_DETAIL = TOOL_ROW | {"freshness", "kind", "position", "input_src", "output_src", "neighbours"}
 AGENT_DETAIL = (AGENT_ROW - {"runs"}) | {
     "freshness", "kind", "position", "turn_cost_usd", "focus_engagement", "runs", "top_calls", "other_calls",

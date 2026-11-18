@@ -32,7 +32,7 @@ SESSION_KEYS = {
 TURN_KEYS = MONEY | {
     "type", "turn", "display_id", "kind", "origin", "label", "start_ms", "end_ms", "wall_ms", "time_split",
     "waiting_ms", "cost_main", "tok_total", "n_llm_calls", "models", "n_agents", "n_skill_loads", "n_failed",
-    "agent_runs",
+    "agent_runs", "kinds",
 }  # fmt: skip
 
 
@@ -87,8 +87,14 @@ def ambiguous_base(tmp_path_factory, serve) -> str:
 
 def test_session_shape(base):
     status, body = get(base, "/api/sessions/sagents")
-    assert status == 200 and set(body) == {"freshness", "session"}
+    assert status == 200 and set(body) == {"freshness", "session", "kinds", "agents"}
     assert set(body["freshness"]) == FRESHNESS
+    assert set(body["kinds"]) == {"reread", "new", "wrote"}
+    assert all(set(v) == {"tok", "usd"} for v in body["kinds"].values())
+    assert all(
+        set(a) == {"op", "name", "agent_type", "model", "calls", "cost_usd", "kinds", "spawned_by"}
+        for a in body["agents"]
+    )
     s = body["session"]
     assert set(s) == SESSION_KEYS
     assert set(s["cost"]) == MONEY | {"main", "agents", "unattributed"}
