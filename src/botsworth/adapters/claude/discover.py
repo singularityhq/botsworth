@@ -1,4 +1,4 @@
-"""CONTRACT: Claude Code bundle discovery, file kinds and layout (design §4.2, §6.4; T1152 A4).
+"""CONTRACT: Claude Code bundle discovery, file kinds and layout (design §4.2, §6.4; D60).
 
 GUARANTEES:
 - `scan(root)` classifies every file below `root` into exactly one `FileKind` by its
@@ -135,7 +135,7 @@ def scan(root: Path) -> Scan:
         out.skipped[FileKind.ORPHAN_AGENT_META] += 1
     for key in sorted(set(mains) | set(agents)):
         sid = key[1]
-        # FALLBACK-OK: CONTRACT — a session may hold only its main transcript, with no agent files
+        # A session may hold only its main transcript, with no agent files
         files = ([mains[key]] if key in mains else []) + sorted(agents.get(key, ()))
         out.refs.append(BundleRef(PROVIDER, sid, sid, tuple(files)))
     return out

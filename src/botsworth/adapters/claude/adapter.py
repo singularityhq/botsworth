@@ -28,11 +28,11 @@ GUARANTEES:
   parse (`ARCHIVED_TRANSCRIPT`, `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`,
   `FORKED_SKILL_SIDECAR`, `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`,
   `ORPHAN_AGENT_META`: an agent meta whose transcript file is gone); `unknown` =
-  root-relative posix paths no kind placed (T1152 A4). `unreadable` is empty: this discovery opens no
+  root-relative posix paths no kind placed (D60). `unreadable` is empty: this discovery opens no
   file (a kind comes from the path), so a transcript it cannot open fails its build instead (pipeline).
 - `build` fills `Bundle.unhandled` (record key -> count, only keys outside `records.HANDLED`
   and `records.IGNORED`) and `Bundle.malformed` (root-relative path -> unparsable line count)
-  for the ingest report (T1152 A4). The structural counters (`engagement_cycle`,
+  for the ingest report (D60). The structural counters (`engagement_cycle`,
   `fork_dropped_lines`, `dup_uuid_lines`, `synthetic_groups_dropped`, `tool_without_llm`,
   `meta_unreadable`) stay in `stats`, not in `unhandled`: they are not record types.
 EXPECTS: a price snapshot (`Pricer`).

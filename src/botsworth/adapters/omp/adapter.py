@@ -8,7 +8,7 @@ GUARANTEES:
   session). A row written before T1152 keeps `time-heuristic`. Depth > 32, a
   cycle, a `parentSession` that disagrees with the layout owner, a child
   listed by two task calls, or an unreached member -> `BundleRejected` (D18,
-  T1152 design A3).
+  `tree.py` CONTRACT).
 - Turns: a non-steering `user` message or a `skill-prompt` custom message
   starts a turn; steering users, tool results, `irc:incoming` and other
   context records are interior. Activity before the first boundary gets a
@@ -46,10 +46,10 @@ GUARANTEES:
   the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
   `skipped` = kind name -> count (NOT_TRANSCRIPT, JOURNAL), `unknown` = root-relative posix paths
   discovery could not classify, `unreadable` = `{path, error}` of the `.jsonl` files it could not open
-  (`error` = exception class and message; T1152 design A2).
+  (`error` = the OS error text, else the exception class name; D60, D59).
 - `build` fills `Bundle.unhandled` (record type -> count, only types outside HANDLED and IGNORED; the
   structural counters `toolResult_without_call` / `async_result_unmatched` stay in `stats`), and
-  `Bundle.malformed` (root-relative path -> unparsable line count) for the ingest report (T1152 A4).
+  `Bundle.malformed` (root-relative path -> unparsable line count) for the ingest report (D60).
 - A slash `skill_invocation` carries `step_id` = the first step of the turn it
   opens, null when that turn has no step (DM-30).
 - Events per `events` module; every record carries a `src://` pointer (`h` on
@@ -63,7 +63,7 @@ GUARANTEES:
   the main transcript's first record timestamp in file order.
 EXPECTS: `ref.files[0]` is the main transcript at `<root>/<dir>/<name>.jsonl`;
   every member is a transcript discovery classified (MAIN, CHILD or
-  CHILD_LEGACY; T1152 design A2) — journals, artifacts and `unknown` files are
+  CHILD_LEGACY; D60) — journals, artifacts and `unknown` files are
   never members.
 FAILURE BEHAVIOR: malformed / partial lines counted on the bundle (`n_malformed`, `malformed`); unknown
   record types counted in `stats` and `Bundle.unhandled` (never fatal); a member file without a
@@ -75,8 +75,7 @@ KNOWN LIMITATIONS: `eval` run steps carry no `command_norm/command_key`
   durations are deferred: no canonical field in V1, launch duration only.
   Messaging resumes (`irc:incoming`) are not engagements.
   After a `/clear` (`reset_boundary` record) the cost total includes pre-reset
-  spend that omp's own UI excludes; the adapter has no reset filter by design
-  (T1152 design A3).
+  spend that omp's own UI excludes; the adapter has no reset filter by design.
   Account keys map omp ChatGPT credentials to a plan only (`records`
   CONTRACT); that they are the Codex CLI's accounts is not verified.
 """

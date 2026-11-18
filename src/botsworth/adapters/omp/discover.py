@@ -1,11 +1,11 @@
-"""CONTRACT: find omp bundles under the sessions root by file kind (T1152 design A2).
+"""CONTRACT: find omp bundles under the sessions root by file kind (D60).
 
 GUARANTEES:
 - `scan(root)` classifies every file below `root` into exactly one `FileKind`,
   in this order: a name not ending `.jsonl` -> NOT_TRANSCRIPT (counted, never
   opened); `.jsonl` whose record 0 or 1 is a `session` record (at most two
   records are read; a record needs a str `id`) -> MAIN at `<proj>/<name>.jsonl`,
-  CHILD below a session dir when the header has `parentSession`, else
+  CHILD below a session dir when the header's `parentSession` is not null, else
   CHILD_LEGACY; `.jsonl` with no such header, named `changes.jsonl` directly in
   a session dir, record 0 `type` in {call, change, commit} -> JOURNAL (counted);
   a `.jsonl` whose `open` raises `OSError` (for example permission denied)
@@ -21,11 +21,11 @@ GUARANTEES:
   file that cannot be read later in the run, in the pipeline).
 - `Scan.skipped` counts NOT_TRANSCRIPT and JOURNAL; `Scan.unknown` names every
   UNKNOWN path (never parsed, never fatal); `Scan.unreadable` names every UNREADABLE path with its
-  error (`<exception class>: <message>`). Refs are ordered by (header timestamp, path).
+  error (the OS error text, else the exception class name). Refs are ordered by (header timestamp, path).
 EXPECTS: `root` is omp's sessions directory (`pointer.DEFAULT_ROOTS["omp"]`).
 FAILURE BEHAVIOR: none for file content; a file is classified, never rejected. An unreadable `.jsonl`
   is UNREADABLE, not UNKNOWN: "cannot open" is an environment fault, "unrecognised" a code gap, and
-  discovery reports each in its own place (T1152 design A2, D59); the run continues and exits 0. A
+  discovery reports each in its own place (D60, D59); the run continues and exits 0. A
   header without a `timestamp` sorts first (as before).
 DOES NOT: parse records beyond the first two; link children to causes; judge
   `parentSession` against the layout (stage 2, `tree.py`).
@@ -73,7 +73,7 @@ def _probe(path: Path) -> list[dict]:
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:
-                # FALLBACK-OK: T1152 design A2 — a non-record line is not a header
+                # FALLBACK-OK: D60 — a non-record line is not a header
                 # (real files have none in record 0 or 1)
                 continue
             if isinstance(r, dict):
@@ -96,17 +96,17 @@ def _classify(path: Path, root: Path) -> tuple[FileKind, dict | None, str | None
     try:
         records = _probe(path)
     except OSError as exc:
-        # FALLBACK-OK: T1152 design A2, D59 — cannot open: reported as unreadable, never dropped or fatal
-        return FileKind.UNREADABLE, None, f"{type(exc).__name__}: {exc}"
+        # FALLBACK-OK: D60, D59 — cannot open: reported as unreadable, never dropped or fatal
+        return FileKind.UNREADABLE, None, exc.strerror or type(exc).__name__
     header = _header(records)
     depth = len(path.relative_to(root).parts)
     if header is not None:
         if depth == 2:
             return FileKind.MAIN, header, None
         if depth > 2:
-            kind = FileKind.CHILD if header.get("parentSession") else FileKind.CHILD_LEGACY
+            kind = FileKind.CHILD if header.get("parentSession") is not None else FileKind.CHILD_LEGACY
             return kind, header, None
-        return FileKind.UNKNOWN, None, None  # header-bearing file outside the layout (design A2 rule 4, D4)
+        return FileKind.UNKNOWN, None, None  # header-bearing file outside the layout (D60, D4)
     if depth == 3 and path.name == JOURNAL_NAME and records and records[0].get("type") in JOURNAL_TYPES:
         return FileKind.JOURNAL, None, None
     return FileKind.UNKNOWN, None, None
@@ -148,7 +148,7 @@ def scan(root: Path) -> Scan:
         files = (main, *sorted(bundle[1:]))
         ref = BundleRef(provider="omp", bundle_id=header["id"], session_id=header["id"], files=files)
         ts = iso_ms(header.get("timestamp")) or 0
-        # FALLBACK-OK: T1152 design A2 — order as before; a header without timestamp sorts first
+        # FALLBACK-OK: CONTRACT — order as before; a header without timestamp sorts first
         found.append(((ts, str(main)), ref))
 
     for path in sorted(kinds):

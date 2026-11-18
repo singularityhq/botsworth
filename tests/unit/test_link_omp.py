@@ -216,6 +216,14 @@ def test_parent_session_tail_mismatch_rejects(tmp_path):
         build(root)
 
 
+def test_parent_session_empty_string_rejects_as_a_mismatch(tmp_path):
+    root = tmp_path / "sessions"
+    main = main_file(root, [user(T)], ms=T)
+    child_file(main, "Kid", T + 100, parent="")
+    with pytest.raises(BundleRejected, match="parentSession mismatch -proj/s/Kid.jsonl"):
+        build(root)
+
+
 def test_parent_session_check_holds_a_four_level_chain(tmp_path):
     root = tmp_path / "sessions"
     main = main_file(root, [user(T)])

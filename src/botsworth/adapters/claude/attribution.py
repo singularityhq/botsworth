@@ -15,7 +15,7 @@ GUARANTEES:
   counts; an unreadable `.meta.json` is counted and read as `{}`.
 - Each transcript counts the record types it owns (not `Line.copy`) outside
   `records.HANDLED` and `records.IGNORED` in `unhandled`, which the adapter sums into
-  `Bundle.unhandled` for the ingest report (T1152 design A4).
+  `Bundle.unhandled` for the ingest report (D60).
 EXPECTS: `agents` are `subagents/agent-<id>.jsonl` paths with an optional
   sibling `agent-<id>.meta.json`.
 FAILURE BEHAVIOR: unreadable transcript file -> OSError (the bundle fails).

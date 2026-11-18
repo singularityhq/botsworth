@@ -1,13 +1,14 @@
-"""CONTRACT: Codex corpus -> bundles, file kinds and audit (design §4.5, §6.4; T1152 A4).
+"""CONTRACT: Codex corpus -> bundles, file kinds and audit (design §4.5, §6.4; D60).
 
 GUARANTEES:
 - `scan(root)` classifies every file under the Codex home's rollout trees `root/sessions/**` and
   `root/archived_sessions/` into exactly one `FileKind`, in this order: a name ending `.jsonl`
   whose first record is a v0 rollout (no `type`/`payload`) -> V0_ROLLOUT (counted, never parsed:
   no timestamps and no token events); one whose first record is not a `session_meta` with a dict
-  `payload`, or cannot be read or parsed -> UNPARSEABLE_ROLLOUT (counted); one whose thread id an
-  earlier file in sorted path order already holds -> SHADOWED_ROLLOUT (counted); else ROLLOUT (a
-  bundle file, read). Any other file under those trees -> UNKNOWN and is named, never opened.
+  `payload` carrying a str `id`, or cannot be read or parsed -> UNPARSEABLE_ROLLOUT (counted); one
+  whose thread id an earlier file in sorted path order already holds -> SHADOWED_ROLLOUT (counted);
+  else ROLLOUT (a bundle file, read). Any other file under those trees -> UNKNOWN and is named,
+  never opened.
   `root/session_index.jsonl` -> SESSION_INDEX (counted; `build` reads names from it, it is not a
   bundle file). The rest of the Codex home (config, credentials, sqlite state, skills, logs)
   holds no rollout and is not scanned.
@@ -150,7 +151,7 @@ def scan(root: Path) -> Scan:
                 out.skipped[FileKind.UNPARSEABLE_ROLLOUT] += 1
             continue
         payload = rec.get("payload")
-        if not isinstance(payload, dict):
+        if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
             out.skipped[FileKind.UNPARSEABLE_ROLLOUT] += 1
             continue
         t = thread_of(payload, path)

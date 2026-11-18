@@ -17,7 +17,7 @@ GUARANTEES:
   `reasoning_tok`, `context_tokens = input_tokens + cache_write`.
 - `fingerprint(total, last)` is the occurrence key of a derived call: a hash of
   both usage objects, identical in a fork copy and its source.
-- The record-type set is closed (T1152 design A4): `HANDLED` is what the adapter models and
+- The record-type set is closed (D60): `HANDLED` is what the adapter models and
   `IGNORED` names every other type it reads and drops with a one-line reason, keyed by `type`,
   or by `type/payload.type` where the payload type decides (`event_msg`, `response_item`;
   `record_key` returns that key). `unhandled_key` returns None for both sets and the key for
@@ -40,7 +40,7 @@ from typing import Any
 
 FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
 
-# The record-type set is closed (T1152 design A4): HANDLED is modelled, IGNORED names every type
+# The record-type set is closed (D60): HANDLED is modelled, IGNORED names every type
 # (or `type/payload.type` pair) the adapter reads and deliberately drops, with its reason; anything
 # else is counted in `Bundle.unhandled` and reaches the ingest report.
 HANDLED = frozenset(
@@ -127,12 +127,12 @@ def record_key(rec: dict[str, Any]) -> str:
     """The closed-set key of one record: its `type`, or `type/payload.type` where the payload type decides."""
     kind = rec.get("type")
     if kind in ("event_msg", "response_item"):
-        # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key,
+        # FALLBACK-OK: D60 — a record the closed set cannot place gets a counted key,
         # never a guess
         p = rec.get("payload")
         sub = p.get("type") if isinstance(p, dict) else None
         return f"{kind}/{sub if isinstance(sub, str) else '(no type)'}"
-    # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key, never a guess
+    # FALLBACK-OK: D60 — a record the closed set cannot place gets a counted key, never a guess
     return kind if isinstance(kind, str) else "(no type)"
 
 

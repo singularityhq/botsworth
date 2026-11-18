@@ -29,7 +29,7 @@ GUARANTEES:
   `skipped` = kind name -> count for every file kind discovery recognised and deliberately did not
   parse under the Codex home's rollout trees `sessions/**` and `archived_sessions/` (`V0_ROLLOUT`,
   `UNPARSEABLE_ROLLOUT`, `SHADOWED_ROLLOUT`), plus `SESSION_INDEX`; `unknown` = root-relative posix
-  paths under those trees no kind placed (T1152 A4). `unreadable` is empty: a rollout whose first
+  paths under those trees no kind placed (D60). `unreadable` is empty: a rollout whose first
   record cannot be read is `UNPARSEABLE_ROLLOUT`, since it cannot be told from a corrupt one. The rest
   of the Codex home (config, credentials, sqlite state, skills, logs) holds no rollout and is not scanned.
 - `build_with_stats` returns per-bundle counters for reports: `Bundle.unhandled` is every record

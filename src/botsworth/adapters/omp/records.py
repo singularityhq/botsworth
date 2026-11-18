@@ -19,7 +19,7 @@ GUARANTEES:
   `async-result` job with no launching call (`async_result_unmatched`). A
   structural counter is not a record type; only `unhandled` feeds the ingest
   report's `unhandled_record_types`.
-- The record-type set is closed (T1152 design A3): `HANDLED` is modelled,
+- The record-type set is closed (D60): `HANDLED` is modelled,
   `IGNORED` names each type dropped on purpose with its reason and is neither
   modelled nor counted, and any other type is counted in `unhandled` (never
   fatal, never guessed).
@@ -47,7 +47,7 @@ EXPECTS: an omp session JSONL (one `session` header per file, or a header
   repeated at record 1 with the same `id`).
 FAILURE BEHAVIOR: a file without a session header -> ValueError; a second
   `session` record with a different `id` -> ValueError (the bundle's rejection
-  reason names it, T1152 design A2).
+  reason names it).
 DOES NOT: build ops, steps or events; read credentials.
 """
 

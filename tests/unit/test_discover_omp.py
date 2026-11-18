@@ -105,6 +105,31 @@ def test_unknown_cases_are_named_and_not_members():
     assert not {p for r in s.refs for p in r.files} & set(s.unknown)
 
 
+def test_parent_session_empty_string_is_a_child_kind(tmp_path):
+    root = tmp_path / "sessions"
+    main = write(
+        root / "-proj" / "s.jsonl",
+        [
+            {"type": "title", "title": "t"},
+            {"type": "session", "version": 3, "id": "S", "timestamp": iso(1_790_263_073_972)},
+        ],
+    )
+    kid = write(
+        main.with_suffix("") / "Kid.jsonl",
+        [
+            {"type": "title", "title": "k"},
+            {
+                "type": "session",
+                "version": 3,
+                "id": "K",
+                "timestamp": iso(1_790_263_073_973),
+                "parentSession": "",
+            },
+        ],
+    )
+    assert discover._classify(kid, root)[0] is discover.FileKind.CHILD
+
+
 def test_changes_jsonl_without_journal_records_is_unknown(tmp_path):
     root = tmp_path / "sessions"
     main = write(
@@ -177,9 +202,10 @@ def test_unreadable_file_is_reported_unreadable_and_the_run_completes(tmp_path, 
     code = cli.main(["--db", str(tmp_path / "s.db"), "ingest", "--provider", "omp"])
     captured = capsys.readouterr()
     rep = json.loads(captured.out)["providers"]["omp"]
-    error = f"PermissionError: [Errno 13] Permission denied: '{secret}'"
+    error = "Permission denied"
     assert code == 0
     assert rep["unreadable"] == [{"path": "-proj/s/Secret.jsonl", "error": error}]
+    assert str(secret) not in rep["unreadable"][0]["error"]
     assert rep["unknown"] == []
     assert (rep["discovered"], rep["rebuilt"], rep["rejected"]) == (1, 1, [])
     assert f"warning: skipped -proj/s/Secret.jsonl ({error})" in captured.err.splitlines()

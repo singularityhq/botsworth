@@ -18,7 +18,7 @@ GUARANTEES:
   total at the 5m rate); `reasoning_tok` from `thinking_tokens` (inside
   `out_tok`); `context_tokens` = in + cache_read + cache_write.
 - `ts_ms` converts an ISO timestamp to integer epoch ms (None for none).
-- The record-type set is closed (T1152 design A4): `HANDLED` is what the adapter models, `IGNORED`
+- The record-type set is closed (D60): `HANDLED` is what the adapter models, `IGNORED`
   names every other type it reads and drops with a one-line reason, keyed by `type`, or by
   `type/subtype` where the subtype decides (`system/*`, `attachment/*`; `record_key` returns that
   key). `unhandled_key` returns None for both sets and the record type for anything else, which the
@@ -42,7 +42,7 @@ from botsworth import pointer
 SYNTHETIC = "<synthetic>"
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
-# The record-type set is closed (T1152 design A4): HANDLED is modelled, IGNORED names every type
+# The record-type set is closed (D60): HANDLED is modelled, IGNORED names every type
 # (or `type/subtype` pair) the adapter reads and deliberately drops, with its reason; anything else
 # is counted in `Bundle.unhandled` and reaches the ingest report.
 HANDLED = frozenset(
@@ -137,15 +137,15 @@ def record_key(rec: dict[str, Any]) -> str:
     """The closed-set key of one record: its `type`, or `type/subtype` where the subtype decides."""
     kind = rec.get("type")
     if kind == "system":
-        # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key,
+        # FALLBACK-OK: D60 — a record the closed set cannot place gets a counted key,
         # never a guess
         return f"system/{rec.get('subtype')}"
     if kind == "attachment":
         att = rec.get("attachment")
-        # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key,
+        # FALLBACK-OK: D60 — a record the closed set cannot place gets a counted key,
         # never a guess
         return f"attachment/{att.get('type') if isinstance(att, dict) else None}"
-    # FALLBACK-OK: T1152 design A4 — a record the closed set cannot place gets a counted key, never a guess
+    # FALLBACK-OK: D60 — a record the closed set cannot place gets a counted key, never a guess
     return kind if isinstance(kind, str) else "(no type)"
 
 

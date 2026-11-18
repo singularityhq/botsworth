@@ -3,7 +3,7 @@
 GUARANTEES:
 - `link_files(top, facts)` returns one `FileNode` per bundle member, parents
   before children. A child file is `<owner-stem>/<child-stem>.jsonl` and its
-  parent file is the layout owner `<dir>.jsonl` (T1152 design A3), never a
+  parent file is the layout owner `<dir>.jsonl`, never a
   second source.
 - A child whose header carries `parentSession` must have it end with the
   layout owner's components relative to the sessions root
@@ -64,7 +64,7 @@ def _whole_token(stem: str, text: str) -> bool:
 
 def _name_evidence(fp: FileFacts, stem: str, child_ms: int | None) -> ToolFacts | None:
     if child_ms is None:
-        return None  # FALLBACK-OK: T1152 design A3 — a child with no header time has no `name` evidence
+        return None  # FALLBACK-OK: CONTRACT — a child with no header time has no `name` evidence
     matches: list[ToolFacts] = []
     for tc in fp.tools.values():
         if tc.name != "eval":
@@ -74,20 +74,20 @@ def _name_evidence(fp: FileFacts, stem: str, child_ms: int | None) -> ToolFacts 
             continue
         started = tc.start_ms if tc.start_ms is not None else tc.issued_ms
         if started is None or started >= child_ms:
-            # FALLBACK-OK: T1152 design A3 — no start time, or not before the child header: no cause
+            # FALLBACK-OK: CONTRACT — no start time, or not before the child header: no cause
             continue
         result = json.dumps((tc.result or {}).get("content"))
         if _whole_token(stem, args) or _whole_token(stem, result):
             matches.append(tc)
     if len(matches) != 1:
-        return None  # FALLBACK-OK: T1152 design A3 — `name` needs exactly one matching eval call
+        return None  # FALLBACK-OK: CONTRACT — `name` needs exactly one matching eval call
     return matches[0]
 
 
 def _check_parent_session(child: Path, root: Path, fp: FileFacts) -> None:
     ps = fp.header.get("parentSession")
     if ps is None:
-        return  # CHILD_LEGACY: 7 real files carry no parentSession (T1152 design A1)
+        return  # CHILD_LEGACY: 7 real files carry no parentSession (CONTRACT)
     if not isinstance(ps, str):
         raise BundleRejected(f"parentSession not a string {child.relative_to(root).as_posix()}", [str(child)])
     owner = child.parent.parent / f"{child.parent.name}.jsonl"
@@ -99,7 +99,7 @@ def _check_parent_session(child: Path, root: Path, fp: FileFacts) -> None:
 
 
 def _cause(fp: FileFacts, cfp: FileFacts, stem: str) -> tuple[str | None, LinkBasis]:
-    calls = fp.task_children.get(stem, ())  # FALLBACK-OK: T1152 design A3 — unlisted stem: no id evidence
+    calls = fp.task_children.get(stem, ())  # FALLBACK-OK: CONTRACT — unlisted stem: no id evidence
     if len(calls) > 1:
         # Unobserved on real data (0 instances). Rejecting loudly is deliberate: a cause would be a guess.
         # The rejection is retried on every ingest, so it recovers as soon as the code learns the case; a

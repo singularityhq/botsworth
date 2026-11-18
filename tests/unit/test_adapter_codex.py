@@ -754,6 +754,16 @@ def test_unparseable_rollout_first_line_not_json_is_counted(tmp_path):
     assert ADAPTER.audit(tmp_path).skipped == {"UNPARSEABLE_ROLLOUT": 1}
 
 
+def test_session_meta_payload_without_a_string_id_is_unparseable_not_fatal(tmp_path):
+    d = tmp_path / "sessions" / "2026" / "01" / "01"
+    d.mkdir(parents=True)
+    (d / "rollout-empty-payload.jsonl").write_text(L(0, {}, "session_meta") + "\n")
+    (d / "rollout-list-id.jsonl").write_text(L(0, {"id": [SID]}, "session_meta") + "\n")
+    audit = ADAPTER.audit(tmp_path)
+    assert audit.skipped == {"UNPARSEABLE_ROLLOUT": 2}
+    assert list(ADAPTER.discover(tmp_path)) == []
+
+
 def test_shadowed_rollout_same_thread_id_in_two_files_is_counted(tmp_path):
     write(tmp_path, SID, [meta(SID)])
     (tmp_path / "archived_sessions").mkdir()
