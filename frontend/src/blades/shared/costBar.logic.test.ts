@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Kinds } from '../../api/types'
-import { KINDS, approxMoney, askedCallOf, compactionTitle, compactionWay, costBarWidth, hasKinds, kindsTokTotal, kindsTotal, pctText, tipMoney, tokK } from './costBar.logic'
+import { KINDS, MIN_BAR_PX, approxMoney, askedCallOf, compactionTitle, compactionWay, costBarWidth, hasKinds, kindsTokTotal, kindsTotal, pctText, tipMoney, tokK } from './costBar.logic'
 
 const kinds = (r: [number | null, number | null] = [null, null], n: [number | null, number | null] = [null, null], w: [number | null, number | null] = [null, null]): Kinds =>
   ({ reread: { tok: r[0], usd: r[1] }, new: { tok: n[0], usd: n[1] }, wrote: { tok: w[0], usd: w[1] } })
@@ -33,6 +33,15 @@ describe('T1161 bar scale (S-b)', () => {
     expect(costBarWidth(1, 0, TRACK)).toBe(0)
   })
 
+  it('draws a non-zero bar at least 2 px wide (S-b), so a $0.09 row shows a mark beside a $33 row', () => {
+    expect(costBarWidth(0.088141, 33.131335, TRACK)).toBe(MIN_BAR_PX)
+    expect(costBarWidth(0.143839, 33.131335, TRACK)).toBe(MIN_BAR_PX)
+    expect(costBarWidth(0.5, 33.131335, TRACK)).toBe(MIN_BAR_PX)
+    // Above the floor the width still scales, and never leaves the track.
+    expect(costBarWidth(8, 4, TRACK)).toBe(TRACK)
+    expect(costBarWidth(1, 10_000, 1)).toBe(1)
+  })
+
   it('lists the kinds in tooltip order with their theme colours', () => {
     expect(KINDS.map((k) => k.key)).toEqual(['reread', 'new', 'wrote'])
     expect(KINDS.map((k) => k.color)).toEqual(['var(--cost-part-cache-read)', 'var(--cost-part-cache-write)', 'var(--cost-part-out)'])
@@ -59,6 +68,10 @@ describe('T1161 ≈ money rounding', () => {
     expect(approxMoney(0.01)).toBe('≈$0.010')
     expect(approxMoney(0.999)).toBe('≈$1.0')
     expect(approxMoney(1.0)).toBe('≈$1.00')
+    // A value that rounds up into the $0.10 band prints that band's two decimals, not three.
+    expect(approxMoney(0.0995)).toBe('≈$0.10')
+    expect(approxMoney(0.0999)).toBe('≈$0.10')
+    expect(approxMoney(0.0994)).toBe('≈$0.099')
   })
 
   it('prints tooltip money exact enough to add up: 6 decimals under $1', () => {

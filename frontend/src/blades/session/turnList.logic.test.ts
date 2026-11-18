@@ -33,11 +33,21 @@ describe('buildEntries order (SES-36)', () => {
     expect(types(buildEntries([a, b, g]))).toEqual(['T1', 'gap:you', 'T2'])
   })
 
-  it('T1161: places a compaction row between the turns its boundary separates, in time order', () => {
+  it('T1161: places a compaction row between the turns its boundary separates', () => {
     const a = turn(1)
     const b = turn(2, { start_ms: 2_000_000, end_ms: 2_100_000 })
     const c = compactionRow(1_500_000)
-    expect(types(buildEntries([b, c, a]))).toEqual(['T1', 'compaction', 'T2'])
+    expect(types(buildEntries([a, c, b]))).toEqual(['T1', 'compaction', 'T2'])
+  })
+
+  it('T1161: a compaction stays after its owning turn when the next turn starts before the boundary clock (QRY-30a)', () => {
+    // The check session: turn 5 ends at the boundary, then a 486 ms restart turn (6) and the /compact turn (7) start 8 ms
+    // before it. The store attributes the boundary to turn 5; its own ts must not push the row below turns 6 and 7.
+    const t5 = turn(5, { start_ms: 1_000, end_ms: 2_000 })
+    const c = compactionRow(2_000)
+    const t6 = turn(6, { start_ms: 1_992, end_ms: 1_999 })
+    const t7 = turn(null, { start_ms: 1_992, end_ms: 2_100 })
+    expect(types(buildEntries([t5, c, t6, t7]))).toEqual(['T5', 'compaction', 'T6', 'fold:1'])
   })
 
   it('T1161: a compaction is never a cursor stop, and a search drops it', () => {

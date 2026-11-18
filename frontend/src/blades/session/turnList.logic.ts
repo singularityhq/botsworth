@@ -37,11 +37,15 @@ type Item = TurnRow | GapRow | CompactionRow
 /**
  * Time order (SES-36). An item with no start (S2 §5) sorts by `seq`: it takes the position of the item before it in the
  * server's order, and stays after it (SES-85). A gap that ends where a turn starts sorts above that turn because it starts earlier.
+ * A compaction is not re-timed: QRY-30a places it after the turn its boundary record sits in, and that turn's successor can
+ * start before the boundary's clock time (a restart turn), so its own `ts_ms` would pull it below that successor. It keeps the
+ * server's place — after the item it follows — and only its seq keeps it from tying with that item.
  */
 export function orderItems(items: readonly Item[]): Item[] {
   let carry = Number.NEGATIVE_INFINITY
   const keyed = items.map((it, seq) => {
-    const start = it.type === 'compaction' ? it.ts_ms : it.start_ms // FALLBACK-OK: QRY-30a (a compaction's ts sits between turns; null keeps it after the item above)
+    if (it.type === 'compaction') return { it, key: carry, seq }
+    const start = it.start_ms // FALLBACK-OK: SES-36 (an item with no start keeps the position of the item above it)
     if (start !== null) carry = start
     return { it, key: carry, seq }
   })

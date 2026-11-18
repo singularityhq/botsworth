@@ -16,7 +16,7 @@ function stripMarkup(s: string): string {
 function firstSentence(s: string, max = 110): string {
   const t = stripMarkup(s)
   const cut = SENT.exec(t)
-  const one = cut === null ? t : t.slice(0, cut.index)
+  const one = cut === null ? t : t.slice(0, cut.index) // FALLBACK-OK: N1 (a text with no sentence end is its own first sentence)
   if (one.length <= max) return one
   const words = one.slice(0, max)
   const sp = words.lastIndexOf(' ')

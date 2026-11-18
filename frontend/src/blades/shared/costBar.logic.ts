@@ -47,13 +47,18 @@ export function hasKinds(k: Kinds): boolean {
   return KINDS.some((kind) => k[kind.key].usd !== null)
 }
 
+/** S-b: a drawn bar is never thinner than this, so a small sibling still shows a mark beside the list's largest row. */
+export const MIN_BAR_PX = 2
+
 /**
  * The S-b bar width in px: the row's cost against the largest sibling in the list, clamped at the track (the total
- * row passes its own cost as `scale` and lands full-width). 0 draws no bar.
+ * row passes its own cost as `scale` and lands full-width) and at least `MIN_BAR_PX` when the row has a cost. 0 draws
+ * no bar.
  */
 export function costBarWidth(cost: number, scale: number, track: number): number {
+  // FALLBACK-OK: S-b (no priced sibling, or a zero-cost row: no bar to draw)
   if (!(scale > 0) || !(cost > 0)) return 0
-  return Math.min(cost / scale, 1) * track
+  return Math.min(Math.max((cost / scale) * track, MIN_BAR_PX), track)
 }
 
 /**
@@ -69,7 +74,11 @@ export function approxMoney(v: number | null): string {
   if (v >= 1) return `≈$${v.toFixed(2)}`
   if (v < 0.01) return v >= 0.0095 ? '≈$0.01' : `≈$${v.toFixed(oneSigDigits(v))}`
   const two = v.toFixed(oneSigDigits(v) + 1)
-  return Number(two) >= 1 ? '≈$1.0' : `≈$${two}`
+  const rounded = Number(two)
+  if (rounded >= 1) return '≈$1.0'
+  // A value that rounds up into $0.10 or above belongs to the two-decimal band: 0.0995 prints $0.10, not $0.100.
+  if (rounded >= 0.1) return `≈$${rounded.toFixed(2)}`
+  return `≈$${two}`
 }
 
 /** Decimals that print exactly one significant digit of `v` (0 < v < 1). */

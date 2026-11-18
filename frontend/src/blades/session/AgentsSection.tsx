@@ -54,7 +54,7 @@ export function AgentsSection({ agents, sessionKinds, sessionCost, onOpenAgent }
 }
 
 function AgentLine({ agent, scale, sessionCost, onOpen }: { agent: AgentTotal; scale: number; sessionCost: number | null; onOpen: (() => void) | null }) {
-  const tokens = (agent.kinds.reread.tok ?? 0) + (agent.kinds.new.tok ?? 0) + (agent.kinds.wrote.tok ?? 0)
+  const tokens = (agent.kinds.reread.tok ?? 0) + (agent.kinds.new.tok ?? 0) + (agent.kinds.wrote.tok ?? 0) // FALLBACK-OK: QRY-43 (a reported-only agent has no kind tokens; it shows 0)
   const name = agent.spawned_by === null ? 'main thread' : `${agent.name}${agent.agent_type !== null && agent.agent_type !== agent.name ? ` · ${agent.agent_type}` : ''}`
   const row = (
     <>
@@ -95,7 +95,7 @@ function tokTotalOf(agents: readonly AgentTotal[]): number | null {
       const tok = a.kinds[k.key].tok
       if (tok !== null) own = (own ?? 0) + tok // FALLBACK-OK: QRY-43 (an agent with no kind tokens sums the ones it has)
     }
-    if (own !== null) sum = (sum ?? 0) + own
+    if (own !== null) sum = (sum ?? 0) + own // FALLBACK-OK: QRY-43 (an agent with no kind tokens adds nothing)
   }
   return sum
 }
