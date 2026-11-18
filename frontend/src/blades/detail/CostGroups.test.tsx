@@ -46,6 +46,7 @@ describe('T1161 cost groups (G4-1, G4-5)', () => {
     const ui = render(<CostGroups {...base} kinds={CALL4} />)
     const region = ui.getByRole('region', { name: 'Cost by part' })
     expect(within(region).getByText('$0.178301')).toBeTruthy()
+    expect(region.textContent).toContain('$0.178301 = re-read $0.003417 + new $0.170504 + wrote $0.004380')
     expect(within(region).getAllByText('2% of this call')).toHaveLength(2)
     expect(within(region).getByText('96% of this call')).toBeTruthy()
     const styles = Array.from(region.querySelectorAll('[style]')).map((e) => e.getAttribute('style') ?? '').join(' ')

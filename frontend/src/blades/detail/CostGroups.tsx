@@ -42,9 +42,9 @@ export function CostGroups({ kinds, callUsd, freshCache, usageSrc, onOpenRow, to
     <section aria-label="Cost by part" className="flex flex-col gap-3">
       <p className="text-ink3">
         <span className="fig text-ink2">{tipMoney(total)}</span>
-        {groups.map((g) => (
+        {groups.map((g, i) => (
           <span key={g.key}>
-            {' = '}{g.label} <span className="fig text-ink2">{tipMoney(g.usd)}</span>
+            {i === 0 ? ' = ' : ' + '}{g.label} <span className="fig text-ink2">{tipMoney(g.usd)}</span>
           </span>
         ))}
       </p>
