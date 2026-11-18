@@ -110,8 +110,7 @@ describe('Ledger T1161 rows (C2, A5)', () => {
     const c = compaction(30)
     mount([call('c1', { sec: 0 }), c, call('c2', { sec: 40 })])
     expect(screen.getByText('Compaction (manual)')).toBeTruthy()
-    expect(screen.getByText('plugin reload, no model call')).toBeTruthy()
-    expect(screen.getByText('context 224k → 2k')).toBeTruthy()
+    expect(screen.getByText('context 224k → 2k · plugin reload, no model call')).toBeTruthy()
     expect(screen.getByText('≈$0')).toBeTruthy()
   })
 

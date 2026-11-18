@@ -50,6 +50,17 @@ describe('T1161 ≈ money rounding', () => {
     expect(approxMoney(null)).toBe('—')
   })
 
+  it('states a boundary value at the boundary it rounds to, never with the next digit\'s precision', () => {
+    // Under $0.01: one significant digit; from $0.0095 that digit is $0.01.
+    expect(approxMoney(0.0099)).toBe('≈$0.01')
+    expect(approxMoney(0.0095)).toBe('≈$0.01')
+    expect(approxMoney(0.00949)).toBe('≈$0.009')
+    // $0.01 to $1: two significant digits.
+    expect(approxMoney(0.01)).toBe('≈$0.010')
+    expect(approxMoney(0.999)).toBe('≈$1.0')
+    expect(approxMoney(1.0)).toBe('≈$1.00')
+  })
+
   it('prints tooltip money exact enough to add up: 6 decimals under $1', () => {
     expect(tipMoney(0.020582)).toBe('$0.020582')
     expect(tipMoney(33.13)).toBe('$33.13')

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Kinds } from '../../api/types'
+import { CostTip } from './CostTip'
 import { CostBar, GhostBar } from './CostBar'
 
 afterEach(cleanup)
@@ -51,5 +52,39 @@ describe('T1161 GhostBar (A5, QRY-43a)', () => {
   it('draws nothing when there is no estimate', () => {
     const { container } = render(<GhostBar usd={null} scale={2} tip={<span>tip</span>} />)
     expect(container.querySelectorAll('.border-dashed')).toHaveLength(0)
+  })
+})
+
+describe('T1161 hover highlight (A2)', () => {
+  const kinds = { reread: { tok: 1, usd: 0.2 }, new: { tok: 1, usd: 0.5 }, wrote: { tok: 1, usd: 0.3 } }
+  const tip = (hover: 'reread' | 'new' | 'wrote' | null) => (
+    <CostTip kind="kinds" label="Turn 1" kinds={kinds} hover={hover} parentName="the session" parentCost={2} />
+  )
+
+  it('marks the hovered kind\'s row in the tooltip and dims the others', () => {
+    render(<CostTip kind="kinds" label="Turn 1" kinds={kinds} hover="new" parentName="the session" parentCost={2} />)
+    const rowOf = (label: string) => screen.getByText(label).className
+    expect(rowOf('new')).toContain('text-ink1')
+    expect(rowOf('new')).toContain('font-medium')
+    expect(rowOf('re-read')).toContain('opacity-40')
+    expect(rowOf('wrote')).toContain('opacity-40')
+  })
+
+  it('highlights the row of the segment the pointer rests on, through the bar', async () => {
+    vi.useFakeTimers()
+    const { container } = render(<CostBar kinds={kinds} scale={1} tip={tip} />)
+    fireEvent.pointerEnter(container.querySelector('i[style*="--cost-part-cache-write"]')!)
+    await act(async () => {
+      vi.advanceTimersByTime(400)
+    })
+    const box = document.querySelector('[role="tooltip"]')
+    expect(box).toBeTruthy()
+    expect(box!.querySelector('[style*="--cost-part-cache-write"]')).toBeTruthy()
+    expect(box!.textContent).toContain('Turn 1')
+    const label = [...box!.querySelectorAll('span')].find((s) => s.textContent === 'new')
+    expect(label!.className).toContain('font-medium')
+    const dimmed = [...box!.querySelectorAll('span')].find((s) => s.textContent === 're-read')
+    expect(dimmed!.className).toContain('opacity-40')
+    vi.useRealTimers()
   })
 })

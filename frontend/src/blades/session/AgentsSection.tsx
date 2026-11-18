@@ -25,6 +25,7 @@ interface AgentsSectionProps {
  */
 export function AgentsSection({ agents, sessionKinds, sessionCost, onOpenAgent }: AgentsSectionProps) {
   if (agents.length === 0) return null
+  // FALLBACK-OK: QRY-11 (an agent with no owned llm_call has no cost; it counts as 0 in the scale and the sum)
   const scale = Math.max(0, ...agents.map((a) => a.cost_usd ?? 0))
   const sumCost = agents.reduce((s, a) => s + (a.cost_usd ?? 0), 0)
   const sumCalls = agents.reduce((s, a) => s + a.calls, 0)
@@ -45,7 +46,7 @@ export function AgentsSection({ agents, sessionKinds, sessionCost, onOpenAgent }
         <span className="truncate font-medium text-ink1">session</span>
         <span className="text-right fig text-ink3">{fmt.count(sumCalls)}</span>
         <span className="flex justify-end"><Tokens value={sumTokens} ink="ink3" /></span>
-        <CostBar kinds={sessionKinds} scale={kindsTotal(sessionKinds) ?? scale} tip={() => <CostTip kind="kinds" label="session" kinds={sessionKinds} parentName="the session" parentCost={sessionCost} />} />
+        <CostBar kinds={sessionKinds} scale={kindsTotal(sessionKinds) ?? scale /* FALLBACK-OK: QRY-43 (the session's kinds are null when no call has parts; the total bar keeps the agents' scale) */} tip={(hover) => <CostTip kind="kinds" label="session" kinds={sessionKinds} hover={hover} parentName="the session" parentCost={sessionCost} />} />
         <span className="flex items-center justify-end"><Money value={sumCost} weight={500} /></span>
       </div>
     </section>
@@ -66,7 +67,7 @@ function AgentLine({ agent, scale, sessionCost, onOpen }: { agent: AgentTotal; s
       <CostBar
         kinds={agent.kinds}
         scale={scale}
-        tip={() => <CostTip kind="kinds" label={name} sub={`${fmt.count(agent.calls)} calls`} kinds={agent.kinds} parentName="the session" parentCost={sessionCost} />}
+        tip={(hover) => <CostTip kind="kinds" label={name} sub={`${fmt.count(agent.calls)} calls`} kinds={agent.kinds} hover={hover} parentName="the session" parentCost={sessionCost} />}
       />
       <span className="flex items-center justify-end"><Money value={agent.cost_usd} weight={400} /></span>
     </>

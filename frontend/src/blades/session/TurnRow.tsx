@@ -114,8 +114,8 @@ export function TurnRowView({ entry, prevStartMs, showKind, bars, max, sessionCo
       <CostBar
         kinds={r.kinds}
         scale={max}
-        tip={() => (
-          <CostTip kind="kinds" label={`Turn ${entry.ix}`} sub={`${fmt.count(r.n_llm_calls)} calls`} kinds={r.kinds} parentName="the session" parentCost={sessionCost} />
+        tip={(hover) => (
+          <CostTip kind="kinds" label={`Turn ${entry.ix}`} sub={`${fmt.count(r.n_llm_calls)} calls`} kinds={r.kinds} hover={hover} parentName="the session" parentCost={sessionCost} />
         )}
       />
     ) : (

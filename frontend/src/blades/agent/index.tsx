@@ -158,7 +158,7 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
     measure: activeMeasure(url.order, url.bars),
     max,
     costScale: costScaleOf(items),
-    parent: { name: 'this agent', cost: parentRow?.cost_usd ?? stats.cost },
+    parent: { name: 'this agent', cost: parentRow?.cost_usd ?? stats.cost /* FALLBACK-OK: AGT-1 (a deep link has no parent row; the loaded rows stand in) */ },
     cursorId,
     onOpen: open,
   }

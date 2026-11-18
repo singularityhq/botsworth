@@ -148,7 +148,7 @@ export function costScaleOf(items: readonly Item[], ra?: ReadonlyMap<string, Age
   for (const it of items) {
     if (it.type !== 'row') continue
     const r = it.node.row
-    const v = r.type === 'tool' ? (r.carry?.total_usd ?? null) : costOf(r, ra)
+    const v = r.type === 'tool' ? (r.carry?.total_usd ?? null /* FALLBACK-OK: QRY-43a (no next call or no sizes: no carry, no bar) */) : costOf(r, ra)
     if (v !== null && v > max) max = v
   }
   return max

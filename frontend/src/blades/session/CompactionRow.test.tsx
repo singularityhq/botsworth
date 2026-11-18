@@ -13,7 +13,7 @@ const entry = (row = compactionRow(1_500_000)): CompactionEntry => ({ type: 'com
 const columns = listColumns(900)
 
 describe('T1161 CompactionRowView (C2, QRY-30a)', () => {
-  it('words the trigger, the way and the context, with the ≈ estimate in the muted tool style', () => {
+  it('words the trigger on the title line and the way with the context on the sub-line, ≈ in the muted tool style', () => {
     render(
       <CompactionRowView
         entry={entry()}
@@ -25,8 +25,7 @@ describe('T1161 CompactionRowView (C2, QRY-30a)', () => {
       />,
     )
     expect(screen.getByText('Compaction (manual)')).toBeTruthy()
-    expect(screen.getByText('plugin reload, no model call')).toBeTruthy()
-    expect(screen.getByText('context 224k → 2k')).toBeTruthy()
+    expect(screen.getByText('context 224k → 2k · plugin reload, no model call')).toBeTruthy()
     expect(screen.getByText('≈$0')).toBeTruthy()
   })
 
@@ -42,7 +41,7 @@ describe('T1161 CompactionRowView (C2, QRY-30a)', () => {
       />,
     )
     expect(screen.getByText('Compaction (auto)')).toBeTruthy()
-    expect(screen.getByText('model summary')).toBeTruthy()
+    expect(screen.getByText('context 224k → 2k · model summary')).toBeTruthy()
     expect(screen.getByText('≈$0.085')).toBeTruthy()
   })
 })

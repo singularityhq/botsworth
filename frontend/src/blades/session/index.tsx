@@ -335,7 +335,7 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
   // T1161 (A3, QRY-29a): the Agents section above the turn list — the main thread first, then each engagement.
   const agentsBlock =
     detail.data && detail.data.agents.length > 1 ? (
-      <AgentsSection agents={detail.data.agents} sessionKinds={detail.data.kinds} sessionCost={s?.cost.cost_usd ?? null} onOpenAgent={(op) => nav.openAgent(null, op)} />
+      <AgentsSection agents={detail.data.agents} sessionKinds={detail.data.kinds} sessionCost={s?.cost.cost_usd ?? null /* FALLBACK-OK: SES-80 (no session cost until the header data arrives; the share line says "not known") */} onOpenAgent={(op) => nav.openAgent(null, op)} />
     ) : null
   // SES-29: the open turn's start is the cursor line of the histogram.
   const openStart = openKey === null ? null : (cursorStops(all).find((e) => e.key === openKey)?.row.start_ms ?? null) // FALLBACK-OK: SES-85 (an open turn with no start draws no cursor line)
@@ -455,7 +455,7 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
       ) : (
         <>
           {agentsBlock}
-          {waterfall ?? (
+          {waterfall !== null ? waterfall : (
             <TurnList
               entries={entries}
               loading={listLoading || searchLoading}
@@ -463,7 +463,7 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
               tz={tz}
               singleDay={singleDay}
               bars={url.bars}
-              sessionCost={s?.cost.cost_usd ?? null}
+              sessionCost={s?.cost.cost_usd ?? null /* FALLBACK-OK: SES-80 (as the Agents section above) */}
               find={searching ? url.find : ''}
               search={search.data}
               hasNumbered={numbered}

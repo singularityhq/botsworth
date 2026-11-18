@@ -27,8 +27,8 @@ export function CallRowView({ node, env, toolNames }: { node: RowNode; env: RowE
             row={r}
             env={env}
             value={valueFor(r, env.measure)}
-            tip={() => (
-              <CostTip kind="kinds" label={name.text} kinds={r.kinds} freshCache={r.after_compaction} parentName={env.parent.name} parentCost={env.parent.cost} />
+            tip={(hover) => (
+              <CostTip kind="kinds" label={name.text} kinds={r.kinds} hover={hover} freshCache={r.after_compaction} parentName={env.parent.name} parentCost={env.parent.cost} />
             )}
           />
         ),

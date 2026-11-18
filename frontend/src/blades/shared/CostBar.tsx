@@ -64,6 +64,7 @@ export interface GhostBarProps {
  */
 export function GhostBar({ usd, scale, track = 104, tip }: GhostBarProps) {
   // A zero estimate still draws its marker: the outline is the row's position, not a cost (QRY-30a note, ≈$0).
+  // FALLBACK-OK: QRY-43a/QRY-30a (a tool with no carry, or an event with no estimate, draws no ghost)
   if (usd === null) return <span className="flex shrink-0 items-center justify-end" style={{ width: track }} aria-hidden="true" />
   const w = costBarWidth(usd, scale, track)
   const clip = scale > 0 && usd > scale

@@ -1,5 +1,6 @@
 import type { SessionDetail, TurnRow, TurnRows } from '../../api/types'
 import { fmt } from '../../lib/format'
+import { parseTurnTitle } from '../../lib/turnTitle'
 import type { MsRange } from '../../state/url'
 import { Tokens } from '../../ui/figures'
 import { Icon } from '../../ui/Icon'
@@ -125,10 +126,13 @@ export function TurnHeader(p: TurnHeaderProps) {
         <IconButton label="Next turn" tip="Next turn (t)" icon="chevron-right" disabled={p.isLast} onClick={p.onNext} />
         <IconButton label="Close" tip="Close (Esc)" icon="x" onClick={p.onClose} />
       </div>
-      <h1 className="mb-3 mt-0.5 min-w-0 text-lead font-semibold text-ink1">
+      {/* The heading's accessible name stays the raw label (TRN-2); the chip + gist inside is visual only. */}
+      <h1 aria-label={r?.label} className="mb-3 mt-0.5 min-w-0 text-lead font-semibold text-ink1">
         {r ? (
-          <button type="button" onClick={p.onOpenMessage} title={r.label} className="block max-w-full truncate text-left hover:text-struct">
-            {r.label}
+          <button type="button" onClick={p.onOpenMessage} title={r.label} aria-label={r.label} className="flex min-w-0 max-w-full items-baseline gap-1.5 text-left hover:text-struct">
+            {/* T1161 (N1): the same source chip + gist as the session list. */}
+            <span className="inline-flex h-[22px] shrink-0 items-center rounded-chip border border-rule px-1.5 text-label font-normal text-ink3">{parseTurnTitle(r.label).chip}</span>
+            <span className="truncate font-normal">{parseTurnTitle(r.label).gist}</span>
           </button>
         ) : (
           <Skeleton width={360} height={22} />

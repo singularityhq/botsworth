@@ -29,8 +29,10 @@ function firstWords(s: string, k = 7): string {
 }
 
 const gistOf = (tpl: (g: Record<string, string>) => string) => (m: RegExpMatchArray): string => {
-  const g = m.groups ?? {}
-  const body = g.body ?? ''
+  // Every pattern in the table declares its named groups, `body` included; a match without them is a broken pattern, not a state to fall back on.
+  if (m.groups === undefined) throw new Error(`turnTitle pattern matched with no groups: ${m[0]}`)
+  const g = m.groups
+  const body = g.body
   return tpl({ ...g, s1: firstSentence(body), w: firstWords(body) }).replace(/\s+/g, ' ').trim()
 }
 

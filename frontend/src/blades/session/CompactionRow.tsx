@@ -32,12 +32,11 @@ export function CompactionRowView({ entry, prevStartMs, maxCost, tz, singleDay, 
     >
       <WhenStack startMs={r.ts_ms} prevStartMs={prevStartMs} tz={tz} singleDay={singleDay} />
       {has('kind') ? <Icon name="list-collapse" tone="quiet" /> : null}
-      {/* The flags slot is empty, so the name runs across it (more room for the context line). */}
-      <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap" style={has('flags') ? { gridColumn: 'span 2' } : undefined}>
-        <span className="shrink-0 font-medium text-ink2">{compactionTitle(r.trigger)}</span>
-        <span className="shrink-0 text-ink3">{compactionWay(r.way)}</span>
-        <span className="truncate text-ink3">
-          context {tokK(r.pre_tokens)} → {tokK(r.post_tokens)}
+      {/* The flags slot is empty, so the name runs across it; C2: the title over its own sub-line. */}
+      <span className="flex min-w-0 flex-col justify-center" style={has('flags') ? { gridColumn: 'span 2' } : undefined}>
+        <span className="truncate font-medium leading-5 text-ink2">{compactionTitle(r.trigger)}</span>
+        <span className="truncate text-label leading-4 text-ink3">
+          context {tokK(r.pre_tokens)} → {tokK(r.post_tokens)} · {compactionWay(r.way)}
         </span>
       </span>
       {has('bar') ? <GhostBar usd={r.cost_est_usd} scale={maxCost} tip={<CostTip kind="compaction" row={r} />} /> : null}

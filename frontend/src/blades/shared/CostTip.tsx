@@ -1,7 +1,7 @@
 import type { CompactionRow, Kinds, ToolRow } from '../../api/types'
 import { fmt } from '../../lib/format'
 import {
-  KINDS, approxMoney, askedCallOf, compactionTitle, compactionWay, kindUsd, kindsTokTotal, kindsTotal, pctText, tipMoney, tokK,
+  KINDS, approxMoney, askedCallOf, compactionTitle, compactionWay, kindUsd, kindsTokTotal, kindsTotal, pctText, tipMoney, tokK, type KindKey,
 } from './costBar.logic'
 
 /**
@@ -19,9 +19,11 @@ export type CostTipProps =
       sub?: string | null
       /** QRY-43: the row's kinds. */
       kinds: Kinds
+      /** T1161 (H1): the kind whose bar segment the pointer rests on; its row is highlighted, the others dimmed. */
+      hover?: KindKey | null
       /** QRY-30a: the row is the first call after a compaction; its write is labelled fresh. */
       freshCache?: boolean
-      /** The parent the muted share line names ("this turn", "this session"). */
+      /** The parent the muted share line names ("this turn", "the session"). */
       parentName: string
       parentCost: number | null
     }
@@ -47,10 +49,10 @@ function TipLine({ k, v }: { k: string; v: React.ReactNode }) {
 
 /** Tokens in a tooltip: `—` when the wire carries null (QRY-43 null kinds), else the SYS count format. */
 function fmtTokens(v: number | null): string {
-  return v === null ? '—' : fmt.count(Math.round(v))
+  return v === null ? '—' : fmt.count(Math.round(v)) // FALLBACK-OK: QRY-43 (a kind with null tokens prints —)
 }
 
-function KindsTip({ label, sub, kinds, freshCache = false, parentName, parentCost }: Extract<CostTipProps, { kind: 'kinds' }>) {
+function KindsTip({ label, sub, kinds, hover = null, freshCache = false, parentName, parentCost }: Extract<CostTipProps, { kind: 'kinds' }>) {
   const total = kindsTotal(kinds)
   const share = total !== null && parentCost !== null && parentCost > 0 ? total / parentCost : null
   return (
@@ -73,6 +75,7 @@ function KindsTip({ label, sub, kinds, freshCache = false, parentName, parentCos
             tok={kinds[k.key].tok}
             usd={kindUsd(kinds, k.key)}
             share={total !== null && total > 0 ? kindUsd(kinds, k.key) / total : 0}
+            state={hover === null ? 'plain' : hover === k.key ? 'highlighted' : 'dimmed'}
           />
         ))}
       </div>
@@ -90,14 +93,16 @@ function KindsTip({ label, sub, kinds, freshCache = false, parentName, parentCos
   )
 }
 
-function KindsRow({ color, label, tok, usd, share }: { color: string; label: string; tok: number | null; usd: number; share: number }) {
+function KindsRow({ color, label, tok, usd, share, state }: { color: string; label: string; tok: number | null; usd: number; share: number; state: 'plain' | 'highlighted' | 'dimmed' }) {
+  const ink = state === 'highlighted' ? 'text-ink1 font-medium' : 'text-ink2'
+  const dim = state === 'dimmed' ? 'opacity-40' : ''
   return (
     <>
-      <i className="block h-2 w-2 rounded-[1px]" style={{ background: color }} />
-      <span className="truncate text-ink2">{label}</span>
-      <span className="text-right fig text-ink2">{fmtTokens(tok)}</span>
-      <span className="text-right fig text-money">{tipMoney(usd)}</span>
-      <span className="text-right fig text-ink2">{pctText(share)}</span>
+      <i className={`block h-2 w-2 rounded-[1px] ${dim}`} style={{ background: color }} />
+      <span className={`truncate ${ink} ${dim}`}>{label}</span>
+      <span className={`text-right fig ${ink} ${dim}`}>{fmtTokens(tok)}</span>
+      <span className={`text-right fig text-money ${dim}`}>{tipMoney(usd)}</span>
+      <span className={`text-right fig ${ink} ${dim}`}>{pctText(share)}</span>
     </>
   )
 }
@@ -140,7 +145,7 @@ function ToolTipInfo({ row }: { row: ToolRow }) {
   return (
     <div className="w-72">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="truncate font-medium text-ink1">{row.tool_name ?? row.verb}</span>
+        <span className="truncate font-medium text-ink1">{row.tool_name ?? row.verb /* FALLBACK-OK: TRN-32 (a tool row with no tool name is called by its verb) */}</span>
         <span className="shrink-0 text-label text-ink3">{asked === null ? 'this call' : `asked in call ${asked}`}</span>
       </div>
       <div className="mt-2">

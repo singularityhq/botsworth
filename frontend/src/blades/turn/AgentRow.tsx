@@ -68,8 +68,8 @@ export function AgentRowView({ node, env, open, expandable, range, onToggle }: A
             row={r}
             env={env}
             value={measureValue(r, range, env.measure)}
-            tip={() => (
-              <CostTip kind="kinds" label={name.text} sub={`${fmt.count(r.n_llm_calls)} calls`} kinds={r.kinds} parentName={env.parent.name} parentCost={env.parent.cost} />
+            tip={(hover) => (
+              <CostTip kind="kinds" label={name.text} sub={`${fmt.count(r.n_llm_calls)} calls`} kinds={r.kinds} hover={hover} parentName={env.parent.name} parentCost={env.parent.cost} />
             )}
           />
         ),

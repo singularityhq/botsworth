@@ -16,7 +16,7 @@ export const KINDS: readonly { key: KindKey; label: string; color: string }[] = 
 
 /** A kind's USD, 0 when the wire carries null (a row with parts always prices a missing kind as 0). */
 export function kindUsd(k: Kinds, key: KindKey): number {
-  return k[key].usd ?? 0
+  return k[key].usd ?? 0 // FALLBACK-OK: QRY-43 (a row with priced kinds sums a missing one as 0; a row with none draws no bar)
 }
 
 /** The kind tokens a row shows in its tooltip total, null when no kind carries tokens (QRY-43 null kinds). */
@@ -56,13 +56,25 @@ export function costBarWidth(cost: number, scale: number, track: number): number
   return Math.min(cost / scale, 1) * track
 }
 
-/** T1161 rounding for ≈ amounts shown beside a list: under $0.01 one significant digit, to $1 two, then two decimals. */
+/**
+ * T1161 rounding for ≈ amounts shown beside a list: under $0.01 one significant digit, to $1 two, then two
+ * decimals. A value that close to a boundary is stated at the boundary it rounds to, never with the next digit's
+ * precision: from $0.0095 the one significant digit is $0.01, and a two-digit rounding that reaches $1 prints
+ * `≈$1.0`.
+ */
 export function approxMoney(v: number | null): string {
+  // FALLBACK-OK: QRY-30a (no call-before: no estimate to print)
   if (v === null) return '—'
   if (v === 0) return '≈$0'
   if (v >= 1) return `≈$${v.toFixed(2)}`
-  const digits = (v < 0.01 ? 1 : 2) - 1 - Math.floor(Math.log10(Math.abs(v)))
-  return `≈$${v.toFixed(Math.max(0, digits))}`
+  if (v < 0.01) return v >= 0.0095 ? '≈$0.01' : `≈$${v.toFixed(oneSigDigits(v))}`
+  const two = v.toFixed(oneSigDigits(v) + 1)
+  return Number(two) >= 1 ? '≈$1.0' : `≈$${two}`
+}
+
+/** Decimals that print exactly one significant digit of `v` (0 < v < 1). */
+function oneSigDigits(v: number): number {
+  return Math.max(0, -Math.floor(Math.log10(Math.abs(v))))
 }
 
 /** Money inside a tooltip: exact enough to add up by eye — 6 decimals under $1, the list's 2 above it. */
@@ -79,6 +91,7 @@ export function pctText(share: number): string {
 
 /** `224k`: the context sizes a compaction sub-line prints, rounded to thousands. */
 export function tokK(n: number | null): string {
+  // FALLBACK-OK: QRY-30a (a compaction event without recorded token counts prints —)
   return n === null ? '—' : `${Math.round(n / 1000)}k`
 }
 

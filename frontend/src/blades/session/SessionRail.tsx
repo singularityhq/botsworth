@@ -6,6 +6,9 @@ import { ProjectDot } from '../../ui/ProjectDot'
 import { CompactRow } from '../../ui/Row'
 import { SkeletonRows } from '../../ui/Skeleton'
 import type { Bars } from '../../state/url'
+import { parseTurnTitle } from '../../lib/turnTitle'
+import { CostBar } from '../shared/CostBar'
+import { CostTip } from '../shared/CostTip'
 import { Flags, MeasureBar, RAIL_TRACK } from './TurnRow'
 import { findRow, maxMeasure, measureValue, RAIL_WAITING_MIN_MS, revealInBox, turnFlags, waitingShown, type TurnEntry } from './turnList.logic'
 import { matchCount } from './sessionSearch'
@@ -97,7 +100,9 @@ export function SessionRail({ session: s, entries, loading, tz, find, search, op
                 name={
                   <>
                     <span className="fig inline-block w-6 font-normal text-ink3 group-data-[open=true]/row:text-ink3">{e.ix}</span>
-                    {r.label}
+                    {/* T1161 (N1): the same source chip + gist as the wide list; the raw label stays on the hover title. */}
+                    <span className="inline-flex h-[18px] shrink-0 items-center rounded-chip border border-rule px-1.5 text-label text-ink3">{parseTurnTitle(r.label).chip}</span>
+                    <span className="truncate">{parseTurnTitle(r.label).gist}</span>
                   </>
                 }
                 figure={<Money value={r.cost_usd} lowerBound={r.cost_lower_bound} nUnpriced={r.n_unpriced} weight={400} />}
@@ -114,7 +119,20 @@ export function SessionRail({ session: s, entries, loading, tz, find, search, op
                     <Flags flags={turnFlags(r, find === '' ? null : matchCount(search, r.turn))} find={find} />
                   </>
                 }
-                mark={<MeasureBar value={measureValue(r, bars)} max={max} bars={bars} track={RAIL_TRACK} />}
+                mark={
+                  bars === 'cost' ? (
+                    <CostBar
+                      kinds={r.kinds}
+                      scale={maxMeasure(entries, 'cost')}
+                      track={RAIL_TRACK}
+                      tip={(hover) => (
+                        <CostTip kind="kinds" label={`Turn ${e.ix}`} sub={`${r.n_llm_calls} calls`} kinds={r.kinds} hover={hover} parentName="the session" parentCost={s?.cost.cost_usd ?? null /* FALLBACK-OK: SES-80 (no session cost until the header data arrives) */} />
+                      )}
+                    />
+                  ) : (
+                    <MeasureBar value={measureValue(r, bars)} max={max} bars={bars} track={RAIL_TRACK} />
+                  )
+                }
               />
             )
           })
