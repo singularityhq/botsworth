@@ -867,3 +867,20 @@ counted in `unhandled_record_types`. On the 2026-11-17 window (268 files) the ob
 a file that carries `token_usage_record` it is deliberately not read: the two streams differ by +0.14% input tokens
 in aggregate, and `token_usage_record` is the source. Structural anomalies that are not record types
 (`unpaired_output`, `unpaired_*_end`) stay in adapter stats and do not enter the report.
+
+## D61 — omp children link by layout owner and recorded evidence only (T1152, advisor sign-off, 2026-11-17)
+The omp adapter used to link a child transcript to its parent with a time heuristic (child starts within 2 s after
+an `eval` call ends). The T1152 redesign removes every guess from linking:
+- Bundle membership and order: a bundle is one MAIN file (`<proj>/<name>.jsonl` with a session header) and every
+  CHILD/CHILD_LEGACY file below `<proj>/<name>/`; refs are ordered by (header timestamp, path), and a header without
+  a timestamp sorts first.
+- Parent file = the layout owner: `<dir>.jsonl` for `<dir>/<child>.jsonl`. When the child header carries
+  `parentSession`, it is compared with the layout owner as a sessions-root-relative path; any other value (wrong
+  path, empty string, non-string) rejects the bundle (`parentSession mismatch` / `parentSession not a string`).
+  A header without `parentSession` (CHILD_LEGACY, 7 real files) gets no check.
+- Cause call: basis `id` when a task result lists the child stem; else `name` only when exactly one `eval` call that
+  started before the child header contains the stem as a whole token; else `none` (the child is parented to its
+  parent file's container, with no cause call). `time-heuristic` is never produced; `LinkBasis.TIME_HEURISTIC`
+  stays so stores written before the change still load.
+Rejected: keeping the time heuristic (15% of real links, unverifiable), and picking one of several matching `eval`
+calls (a wrong cause moves cost to the wrong agent).

@@ -148,7 +148,7 @@ def scan(root: Path) -> Scan:
         files = (main, *sorted(bundle[1:]))
         ref = BundleRef(provider="omp", bundle_id=header["id"], session_id=header["id"], files=files)
         ts = iso_ms(header.get("timestamp")) or 0
-        # FALLBACK-OK: CONTRACT — order as before; a header without timestamp sorts first
+        # FALLBACK-OK: D61 — order as before; a header without timestamp sorts first
         found.append(((ts, str(main)), ref))
 
     for path in sorted(kinds):

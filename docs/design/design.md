@@ -182,7 +182,7 @@ columns differ: `src` is stored as (`src_file`, `src_loc`, `src_h`); `occ_key` a
 
 - `turn` boundaries: main transcript — a typed user prompt (Claude string content without `<teammate-message`/notification markers; Codex `user_message`/`task_started`; omp non-steering `user`). Agent transcript — an arrival. Notifications and tool results are interior.
 - `tool_call.parent` = the emitting `llm_call`; results paired by id only.
-- `engagement.parent = caused_by`, with `caused_by_basis`: `id` (Claude `toolUseResult.agentId`/`meta.toolUseId`; Codex `collab_agent_spawn_end.call_id`; omp `results[].id`), `content_hash` (Claude teammates/SendMessage: sha256 of the message body equals the arrival body — 1,840 of 2,874 Claude agents have no id), `name` (omp `tasks[].name`), `time-heuristic` (omp `eval` JS `agent()` spawns: child starts ≤ 2 s after the eval call ends), `none` (no match → parent = session). Basis counts are reported per session.
+- `engagement.parent = caused_by`, with `caused_by_basis`: `id` (Claude `toolUseResult.agentId`/`meta.toolUseId`; Codex `collab_agent_spawn_end.call_id`; omp `results[].id`), `content_hash` (Claude teammates/SendMessage: sha256 of the message body equals the arrival body — 1,840 of 2,874 Claude agents have no id), `name` (omp: exactly one `eval` call that started before the child header names the child stem as a whole token, D61), `time-heuristic` (no longer produced since D61; rows written before it keep the value), `none` (no match → parent = session). Basis counts are reported per session.
 - **Cycle rule (ping-pong messaging).** Per-message attribution nests each reply under the message that caused it, so two agents exchanging messages would grow depth without bound (adapter-claude hit the depth assert on the full corpus). Rule: let `T` be the target agent of the message. Walk the engagement ancestors of `caused_by`; if any ancestor engagement belongs to `T` (or `T` is the main transcript), the new engagement is **not** parented under `caused_by`; its parent is `T`'s spawn tool call (the parent of `T#0`; for the main transcript, the session), with `caused_by` kept as recorded and `caused_by_basis` suffixed `+cycle` (e.g. `content_hash+cycle`). Effect: a reply attributes to the agent's own spawn rather than to the message; forward messages still attribute per message; depth is bounded by 4k + 3 for k nested agents after the rule (D18). The prototype's REG37 cycle suppression was this rule without the label.
 - Cycle (after the rule above) or depth > 32 → the bundle is rejected loudly with the op ids (D18).
 
@@ -232,7 +232,7 @@ Price snapshot: models.dev via proj-c `tb/pricing.py`, dated, local; `price_fing
 | limit_state | missing | present on every `token_count` (~44k) | missing |
 | limit_hit | derived (parsed hit text: window, reset time) | `rate_limit_reached_type` (none in corpus) | missing |
 | skill_invocation | `Skill` tool, `<command-name>`, Read of `…/skills/*/SKILL.md` | `<skill>` context (unverified) | `read skill://…` |
-| child link basis | id / content_hash | id | id / name / time-heuristic (15%) |
+| child link basis | id / content_hash | id | id / name (D61) |
 
 ### 4.9 Source pointers (D11)
 
