@@ -54,23 +54,36 @@ def _val(tok: int | None, usd: float | None, priced: int) -> wire.KindVal:
     return wire.KindVal(tok, usd if priced else None)
 
 
+def _has_cost_parts(row: Mapping[str, Any]) -> bool:
+    """The row carries at least one computed cost part (QRY-43: a reported-only total carries none)."""
+    return any(
+        row[c] is not None
+        for c in ("cost_in_usd", "cost_cache_read_usd", "cost_out_usd", "cost_cache_write_usd")
+    )
+
+
+def _new_tok(row: Mapping[str, Any]) -> int | None:
+    """QRY-43 `new` tokens: uncached input + cache write; null when the call records neither."""
+    if row["in_tok"] is None and row["cache_write_tok"] is None:
+        return None
+    return (row["in_tok"] or 0) + (row["cache_write_tok"] or 0)
+
+
+def _new_usd(row: Mapping[str, Any], priced: bool) -> float | None:
+    """QRY-43 `new` USD: input + cache write when the row is priced, else null. One rule for every caller."""
+    return (row["cost_in_usd"] or 0) + (row["cost_cache_write_usd"] or 0) if priced else None
+
+
 def kinds_of_row(row: Mapping[str, Any]) -> wire.Kinds:
     """The three cost kinds of one `ops` row (its own cost-part and token columns). The kind USD
     is null when the row carries no cost parts (a reported-only total, QRY-43)."""
     # NULL cost parts and tokens are 0 in the kind sums (the pattern every `x or 0` in this
     # module follows) — FALLBACK-OK: interfaces.md QRY-43/QRY-11 — a call without a part or a
     # price contributes 0 to that kind's USD and tokens; none at all leaves the kind USD null
-    priced = any(
-        row[c] is not None
-        for c in ("cost_in_usd", "cost_cache_read_usd", "cost_out_usd", "cost_cache_write_usd")
-    )
-    new_tok = None
-    if row["in_tok"] is not None or row["cache_write_tok"] is not None:
-        new_tok = (row["in_tok"] or 0) + (row["cache_write_tok"] or 0)
-    new_usd = (row["cost_in_usd"] or 0) + (row["cost_cache_write_usd"] or 0) if priced else None
+    priced = _has_cost_parts(row)
     return wire.Kinds(
         _val(row["cache_read_tok"], row["cost_cache_read_usd"], 1 if priced else 0),
-        _val(new_tok, new_usd, 1 if priced else 0),
+        _val(_new_tok(row), _new_usd(row, priced), 1 if priced else 0),
         _val(row["out_tok"], row["cost_out_usd"], 1 if priced else 0),
     )
 
@@ -452,11 +465,8 @@ class Costs:
                 tok = t["input_chars"] * cur.out_ratio
                 wrote.append(wire.CostKindItem("tool_request", tok, tok * cur.out_rate, True, t["op_id"]))
 
-        if o["in_tok"] is not None or o["cache_write_tok"] is not None:
-            new_tok = (o["in_tok"] or 0) + (o["cache_write_tok"] or 0)
-        else:
-            new_tok = None
-        new_usd = (o["cost_in_usd"] or 0) + (o["cost_cache_write_usd"] or 0) if priced else None
+        new_tok = _new_tok(o)
+        new_usd = _new_usd(o, priced)
         new: list[wire.CostKindItem] = []
         if o["in_tok"]:
             new.append(wire.CostKindItem("input", o["in_tok"], o["cost_in_usd"] or 0.0, False))
@@ -504,11 +514,7 @@ def _row_kinds(o: Mapping[str, Any]) -> wire.CostKinds:
     the stored part is null — FALLBACK-OK: interfaces.md QRY-43b — a duplicate carries only its
     stored parts, and a null part prices 0."""
     priced = o["cost_usd"] is not None
-    new_tok = (
-        (o["in_tok"] or 0) + (o["cache_write_tok"] or 0)
-        if o["in_tok"] is not None or o["cache_write_tok"] is not None
-        else None
-    )
+    new_tok = _new_tok(o)
     return wire.CostKinds(
         _kind(
             o["cache_read_tok"],
@@ -519,7 +525,7 @@ def _row_kinds(o: Mapping[str, Any]) -> wire.CostKinds:
         ),
         _kind(
             new_tok,
-            (o["cost_in_usd"] or 0) + (o["cost_cache_write_usd"] or 0) if priced else None,
+            _new_usd(o, priced),
             [wire.CostKindItem("input", o["in_tok"], o["cost_in_usd"] or 0.0, False)] if o["in_tok"] else [],
         ),
         _kind(
