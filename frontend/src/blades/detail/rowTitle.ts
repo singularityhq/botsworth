@@ -1,5 +1,6 @@
 import type { AnyRow } from '../../api/types'
 import type { IconName } from '../../ui/glyphs'
+import { compactionTitle } from '../shared/costBar.logic'
 import { agentName, callName, gapName, toolName } from '../turn/rowName'
 import { fmt } from '../../lib/format'
 
@@ -44,6 +45,8 @@ export function rowTitle(r: AnyRow, ctx: Pick<DetailCtx, 'toolNames' | 'firstTur
       const g = gapName(r, ctx.firstTurnIsHuman)
       return { glyph: g.glyph, text: `${g.dur} ${g.label}` }
     }
+    case 'compaction':
+      return { glyph: 'list-collapse', text: compactionTitle(r.trigger) }
   }
 }
 

@@ -18,7 +18,8 @@ import { AgentRowView } from '../turn/AgentRow'
 import { CallRowView } from '../turn/CallRow'
 import { useTurnCursorApi } from '../turn/cursorBridge'
 import { GapRowTurn } from '../turn/GapRowTurn'
-import { activeMeasure, type Item, BAND_PAGE, buildNodes } from '../turn/rowList.logic'
+import { activeMeasure, costScaleOf, type Item, BAND_PAGE, buildNodes } from '../turn/rowList.logic'
+import { CompactionRowView } from '../turn/CompactionRow'
 import { toolNamesOfCalls } from '../turn/rowName'
 import type { RowEnv } from '../turn/rowKit'
 import type { ScrollRequest } from '../turn/RowList'
@@ -151,7 +152,16 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
   const max = useMemo(() => maxByMeasure(items), [items])
   const toolNames = useMemo(() => toolNamesOfCalls(nodes), [nodes])
   const maxGapMs = useMemo(() => Math.max(0, ...nodes.filter((n) => n.row.type === 'gap').map((n) => (n.row.type === 'gap' ? n.row.dur_ms : 0))), [nodes])
-  const env: RowEnv = { tz, grid, measure: activeMeasure(url.order, url.bars), max, cursorId, onOpen: open }
+  const env: RowEnv = {
+    tz,
+    grid,
+    measure: activeMeasure(url.order, url.bars),
+    max,
+    costScale: costScaleOf(items),
+    parent: { name: 'this agent', cost: parentRow?.cost_usd ?? stats.cost },
+    cursorId,
+    onOpen: open,
+  }
 
   const runLabel =
     links.length > 0 ? (
@@ -225,6 +235,7 @@ function AgentBody({ width, compact, index, engagement }: { width: number; compa
             if (r.type === 'call') return <CallRowView key={node.id} node={node} env={env} toolNames={toolNames.get(r.id) ?? [] /* FALLBACK-OK: TRN-31 (no tools known yet) */} />
             if (r.type === 'tool') return <ToolRowView key={node.id} node={node} env={env} />
             if (r.type === 'agent') return <AgentRowView key={node.id} node={node} env={env} open={false} expandable={false} onToggle={() => {}} />
+            if (r.type === 'compaction') return <CompactionRowView key={node.id} node={node} env={env} />
             return <GapRowTurn key={node.id} node={node} env={env} firstTurnIsHuman maxMs={maxGapMs} />
           })
         )}

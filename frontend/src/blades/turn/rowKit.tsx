@@ -4,9 +4,11 @@ import { Duration, Money } from '../../ui/figures'
 import { Icon } from '../../ui/Icon'
 import type { IconName } from '../../ui/glyphs'
 import { Row } from '../../ui/Row'
+import { CostBar } from '../shared/CostBar'
+import type { KindKey } from '../shared/costBar.logic'
 import { MeasureBar } from '../session/TurnRow'
-import { clockSec, isBig, type LedgerGrid } from './turn.logic'
 import { fmt } from '../../lib/format'
+import { clockSec, isBig, type LedgerGrid } from './turn.logic'
 import { ModelMark } from '../../ui/ModelMark'
 import { Tooltip } from '../../ui/Tooltip'
 import { DERIVED_TIP, durText } from './rowName'
@@ -20,6 +22,10 @@ export interface RowEnv {
   measure: Bars
   /** The list's largest value per measure (TRN-31 `.big`, SYS-39 bar scale). */
   max: Record<Bars, number>
+  /** T1161 (S-b): the largest cost in the list, tool carries included — the cost bar's scale. */
+  costScale: number
+  /** T1161: the list's parent — the muted share line of a cost tooltip names it. */
+  parent: { name: string; cost: number | null }
   cursorId: string | null
   /** Click, or Enter/Space on the focused row, opens it (TRN-36, SYS-50). */
   onOpen: (id: string) => void
@@ -118,9 +124,15 @@ export function TokensCell({ value, env, call = false, context = null }: { value
   return context === null ? cell : <Tooltip content={`ctx ${fmt.tokens(context)}`}>{cell}</Tooltip>
 }
 
-/** SYS-39: the measure bar in its 104 px track; the bar colour follows the measure (cost `--list-bar`, others ink2). */
-export function BarCell({ row, env, value }: { row: AnyRow; env: RowEnv; value: number | null }) {
-  void row
+/**
+ * SYS-39: the measure bar in its 104 px track; the bar colour follows the measure (cost `--list-bar`, others ink2).
+ * T1161: with the cost measure a call or agent row draws its kind bar instead (S-b scale, H1 tooltip), when its
+ * caller passes the tooltip content.
+ */
+export function BarCell({ row, env, value, tip }: { row: AnyRow; env: RowEnv; value: number | null; tip?: (hovered: KindKey | null) => React.ReactNode }) {
+  if (env.measure === 'cost' && tip !== undefined && (row.type === 'call' || row.type === 'agent')) {
+    return <CostBar kinds={row.kinds} scale={env.costScale} tip={tip} />
+  }
   return <MeasureBar value={value ?? 0 /* FALLBACK-OK: SYS-39 (no figure: no bar) */} max={env.max[env.measure]} bars={env.measure} />
 }
 

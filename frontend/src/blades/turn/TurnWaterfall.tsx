@@ -9,6 +9,7 @@ import { gapFill } from '../shared/causes'
 import { useElementWidth } from '../shared/useElementWidth'
 import { AxisHead, Bar, Track } from '../shared/Waterfall'
 import { barBox, MIN_BAR_PX } from '../shared/waterfall.logic'
+import { approxMoney, compactionTitle, compactionWay, tokK } from '../shared/costBar.logic'
 import { BandError, BandSkeleton, ShowMore } from './AgentBand'
 import { FinalTag } from './CallRow'
 import { RowList, type ScrollRequest } from './RowList'
@@ -153,6 +154,15 @@ export function TurnWaterfall(p: TurnWaterfallProps) {
               <span className="truncate text-ink2">{g.label}</span>
             </>
           ), bar(gapFill(r), g.label), <span className="fig text-ink2">{g.dur}</span>, { cursor, onClick: open, className: 'bg-l2', title: `${g.dur} ${g.label}, ${g.reason}` })
+        }
+        case 'compaction': {
+          // T1161 (C2): on the time axis a compaction is a boundary, not a step — a muted marker row, no bar.
+          return cells(n.id, '', start, <Icon name="list-collapse" tone="quiet" />, (
+            <>
+              <span className="shrink-0 text-ink2">{compactionTitle(r.trigger)}</span>
+              <span className="truncate text-ink3">context {tokK(r.pre_tokens)} → {tokK(r.post_tokens)} · {compactionWay(r.way)}</span>
+            </>
+          ), null, <span className="fig text-ink3">{approxMoney(r.cost_est_usd)}</span>, { cursor, onClick: () => undefined, className: 'bg-l2', title: `${compactionTitle(r.trigger)} · ${compactionWay(r.way)}` }) // T1161 (C2): a compaction opens nothing
         }
       }
     },

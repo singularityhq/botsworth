@@ -31,7 +31,7 @@ import { TurnHistogram } from './TurnHistogram'
 import { TurnWaterfall } from './TurnWaterfall'
 import type { ScrollRequest } from './RowList'
 import {
-  activeMeasure, buildNodes, flatRows, foldHolding, moveInList, positionOf, rangeAgentMap, rowStart, visibleRows, type Item, type RowNode, type ViewOpts,
+  activeMeasure, buildNodes, costScaleOf, flatRows, foldHolding, moveInList, positionOf, rangeAgentMap, rowStart, visibleRows, type Item, type RowNode, type ViewOpts,
 } from './rowList.logic'
 import { toolNamesOfCalls } from './rowName'
 import {
@@ -147,8 +147,10 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
 
   const openRow = useCallback(
     (id: string) => {
+      const node = nodes.find((n) => n.id === id)
+      if (node?.row.type === 'compaction') return // T1161 (C2): a compaction has no detail; its tooltip is the view
       selfStep.current = id
-      const agent = turnAgentNav(nodes.find((n) => n.id === id)?.row)
+      const agent = turnAgentNav(node?.row)
       if (agent) {
         nav.openAgent(agent.from, agent.engagement, agent.patch)
         return
@@ -554,6 +556,8 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
   const measure = activeMeasure(url.order, url.bars)
   const grid = useMemo(() => ledgerGrid(width), [width])
   const max = useMemo(() => maxByMeasure(items, rangeAgents), [items, rangeAgents])
+  // T1161 (S-b): the cost bars' scale — calls and agents, tool carries included; the tooltip's parent is the turn.
+  const costScale = useMemo(() => costScaleOf(items, rangeAgents), [items, rangeAgents])
   const maxGapMs = useMemo(() => Math.max(0, ...flat.map((n) => (n.row.type === 'gap' ? n.row.dur_ms : 0))), [flat])
   const nTop = top.length
 
@@ -626,7 +630,7 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
         search={searching ? url.find : ''}
         zoomed={url.zoom !== null}
         order={url.order}
-        env={{ tz, grid, measure, max, cursorId, onOpen: openRow }}
+        env={{ tz, grid, measure, max, costScale, parent: { name: 'this turn', cost: turnCost }, cursorId, onOpen: openRow }}
         rangeAgents={rangeAgents}
         maxGapMs={maxGapMs}
       />

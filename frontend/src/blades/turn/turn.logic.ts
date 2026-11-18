@@ -194,7 +194,7 @@ export function skillCounter(nodes: readonly RowNode[], cursor: string | null, p
   const loadAt = (list: readonly RowNode[]) => list.map(isLoad).lastIndexOf(true)
   const own = loadAt(same)
   const skillOf = (n: RowNode) => (n.row.type === 'tool' ? n.row.skill_load! : '')
-  const startOf = (n: RowNode) => (n.row.type === 'gap' ? n.row.start_ms : n.row.type === 'agent' ? n.row.runs[0]?.start_ms ?? null : n.row.start_ms) // FALLBACK-OK: TRN-64 (an agent with no run has no start)
+  const startOf = (n: RowNode) => (n.row.type === 'gap' ? n.row.start_ms : n.row.type === 'agent' ? n.row.runs[0]?.start_ms ?? null : n.row.type === 'compaction' ? n.row.ts_ms : n.row.start_ms) // FALLBACK-OK: TRN-64 (an agent with no run has no start; QRY-30a covers the compaction)
   const plus = (load: RowNode) => {
     const a = startOf(load)
     const b = startOf(here)

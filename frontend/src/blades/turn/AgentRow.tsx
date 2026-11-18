@@ -1,6 +1,8 @@
 import type { AgentRow as AgentWire } from '../../api/types'
 import { ModelFlag, BarCell, CostCell, Glyph, LedgerFrame, TimeCell, TokensCell, When, type RowEnv } from './rowKit'
 import { agentName } from './rowName'
+import { fmt } from '../../lib/format'
+import { CostTip } from '../shared/CostTip'
 import { rowStart, type AgentRange, type RowNode } from './rowList.logic'
 
 interface AgentRowProps {
@@ -61,7 +63,16 @@ export function AgentRowView({ node, env, open, expandable, range, onToggle }: A
             ))}
           </span>
         ),
-        bar: <BarCell row={r} env={env} value={measureValue(r, range, env.measure)} />,
+        bar: (
+          <BarCell
+            row={r}
+            env={env}
+            value={measureValue(r, range, env.measure)}
+            tip={() => (
+              <CostTip kind="kinds" label={name.text} sub={`${fmt.count(r.n_llm_calls)} calls`} kinds={r.kinds} parentName={env.parent.name} parentCost={env.parent.cost} />
+            )}
+          />
+        ),
         cost: <CostCell value={cost} lowerBound={r.cost_lower_bound} nUnpriced={r.n_unpriced} env={env} />,
         time: <TimeCell ms={r.run_ms} env={env} />,
         tokens: <TokensCell value={tokens} env={env} />,

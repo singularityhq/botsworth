@@ -6,6 +6,7 @@ import { SkeletonRows } from '../../ui/Skeleton'
 import { BandError, BandSkeleton, ShowMore } from './AgentBand'
 import { AgentRowView } from './AgentRow'
 import { CallRowView } from './CallRow'
+import { CompactionRowView } from './CompactionRow'
 import { GapRowTurn } from './GapRowTurn'
 import { QuietFold } from './QuietFold'
 import { RowList, type ScrollRequest } from './RowList'
@@ -75,8 +76,9 @@ export function Ledger(p: LedgerProps) {
               return <AgentRowView node={n} env={env} open={p.openAgents.has(n.id)} expandable={p.order === null} range={p.rangeAgents?.get(n.id)} onToggle={() => p.onToggleAgent(n.id)} />
             case 'gap':
               return <GapRowTurn node={n} env={env} firstTurnIsHuman={p.firstTurnIsHuman} maxMs={p.maxGapMs} />
+            case 'compaction':
+              return <CompactionRowView node={n} env={env} />
           }
-          return null
         }
         case 'fold':
           return <QuietFold item={it} tz={env.tz} grid={env.grid} onUnfold={() => p.onUnfold(it.key)} />

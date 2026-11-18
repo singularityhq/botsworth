@@ -1,6 +1,7 @@
 import type { AgentRow, AnyRow, CallRow, GapRow, ToolRow } from '../../api/types'
 import { fmt } from '../../lib/format'
 import type { IconName } from '../../ui/glyphs'
+import { compactionTitle } from '../shared/costBar.logic'
 import { GAP_GLYPH, GAP_LABEL, gapKind, gapReason } from '../shared/states'
 
 /**
@@ -196,5 +197,7 @@ export function plainName(r: AnyRow, ctx: PlainCtx = {}): string {
       const g = gapName(r, ctx.firstTurnIsHuman ?? true) // FALLBACK-OK: TRN-34 (the reason wording for "before the first message" only matters for a gap, and defaults to a human first turn)
       return `${g.dur} ${g.label}`
     }
+    case 'compaction':
+      return compactionTitle(r.trigger)
   }
 }

@@ -40,6 +40,7 @@ export interface AgentPage {
 /** The row's start. An agent row starts with its earliest run; a row with no start is null (TRN-64). */
 export function rowStart(r: AnyRow): number | null {
   if (r.type === 'agent') return r.runs.length === 0 ? null : Math.min(...r.runs.map((x) => x.start_ms))
+  if (r.type === 'compaction') return r.ts_ms // FALLBACK-OK: QRY-30a (a compaction with no ts has no position on an axis)
   return r.start_ms
 }
 
@@ -55,6 +56,8 @@ export function rowEnd(r: AnyRow): number | null {
       return r.runs.length === 0 ? null : Math.max(...r.runs.map((x) => x.end_ms))
     case 'gap':
       return r.end_ms
+    case 'compaction':
+      return r.ts_ms
   }
 }
 
@@ -65,13 +68,13 @@ function walk(
   const chain: { id: string; depth: number }[] = []
   rows.forEach((r, i) => {
     if (r.type === 'gap' && r.dur_ms < GAP_MIN_MS) return // SES-16: a stretch becomes a gap row at 2 min
-    const depth = r.type === 'gap' ? base.depth : r.depth
+    const depth = r.type === 'gap' || r.type === 'compaction' ? base.depth : r.depth
     while (chain.length > 0 && chain[chain.length - 1].depth >= depth) chain.pop()
     const ancestors = [...base.ancestors, ...chain.map((c) => c.id)]
     out.push({ id: r.id, row: r, depth, ancestors })
     if (r.type !== 'agent') return
     const next = rows[i + 1]
-    if (next !== undefined && next.type !== 'gap' && next.depth > depth) {
+    if (next !== undefined && next.type !== 'gap' && next.type !== 'compaction' && next.depth > depth) {
       chain.push({ id: r.id, depth }) // its rows follow inline in this list
       return
     }
@@ -120,6 +123,8 @@ export function timeOf(r: AnyRow): number | null {
       return r.dur_ms
     case 'agent':
       return r.run_ms
+    case 'compaction':
+      return null
   }
 }
 
@@ -132,6 +137,21 @@ export function tokensOf(r: AnyRow, ra?: ReadonlyMap<string, AgentRange>): numbe
 /** The value a measure takes on a row (TRN-31 bar, TRN-14 sort). */
 export function valueOf(r: AnyRow, measure: Bars, ra?: ReadonlyMap<string, AgentRange>): number | null {
   return measure === 'cost' ? costOf(r, ra) : measure === 'time' ? timeOf(r) : tokensOf(r, ra)
+}
+
+/**
+ * T1161 (S-b): the largest cost the list's bars share — a call's or agent's cost, or a tool's carry total
+ * (QRY-43a). A compaction's estimate draws against this scale too; it is never in a total.
+ */
+export function costScaleOf(items: readonly Item[], ra?: ReadonlyMap<string, AgentRange>): number {
+  let max = 0
+  for (const it of items) {
+    if (it.type !== 'row') continue
+    const r = it.node.row
+    const v = r.type === 'tool' ? (r.carry?.total_usd ?? null) : costOf(r, ra)
+    if (v !== null && v > max) max = v
+  }
+  return max
 }
 
 /** The measure the Ledger columns follow: the order when one is set (TRN-11), else the URL's bars. */

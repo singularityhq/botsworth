@@ -6,6 +6,7 @@ import { Icon } from '../../ui/Icon'
 import { ModelMark } from '../../ui/ModelMark'
 import { CompactRow } from '../../ui/Row'
 import { Skeleton } from '../../ui/Skeleton'
+import { approxMoney, compactionTitle, tokK } from '../shared/costBar.logic'
 import { Tooltip } from '../../ui/Tooltip'
 import { kindOf } from '../shared/states'
 import { BandError, BandSkeleton, ShowMore } from './AgentBand'
@@ -170,6 +171,13 @@ export function CompactList(p: CompactListProps) {
           glyph = <Icon name={g.glyph} tone="quiet" />
           name = `${g.dur} ${g.label}`
           figure = <Duration ms={r.dur_ms} />
+          break
+        }
+        case 'compaction': {
+          glyph = <Icon name="list-collapse" tone="quiet" />
+          name = compactionTitle(r.trigger)
+          figure = <span className="fig text-ink3">{approxMoney(r.cost_est_usd)}</span>
+          meta = <span>context {tokK(r.pre_tokens)} → {tokK(r.post_tokens)}</span>
           break
         }
       }

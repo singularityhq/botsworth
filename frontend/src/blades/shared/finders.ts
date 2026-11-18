@@ -224,6 +224,8 @@ export function rowValue(r: AnyRow, bars: Bars): number | null {
       return bars === 'time' && !excludedFromTimeRanking(r) ? r.dur_ms : null
     case 'agent':
       return bars === 'cost' ? r.cost_usd : bars === 'time' ? r.run_ms : r.tok_total
+    case 'compaction':
+      return null
     case 'gap':
       return bars === 'time' ? r.dur_ms : null
   }

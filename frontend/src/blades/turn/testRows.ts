@@ -1,4 +1,4 @@
-import type { AgentRow, AnyRow, CallRow, GapRow, Kinds, ToolRow } from '../../api/types'
+import type { AgentRow, AnyRow, CallRow, CompactionRow, GapRow, Kinds, ToolRow } from '../../api/types'
 
 /** Typed builders for the turn blade's tests. Test files only: the product never imports this module. */
 const S = 'claude_code/a11ce5e5-1111-4222-8333-944455556666'
@@ -42,6 +42,14 @@ export function gap(sec: number, durSec: number, o: Partial<GapRow> = {}): GapRo
   return {
     type: 'gap', id: `gap-${at(sec)}`, start_ms: at(sec), end_ms: at(sec + durSec), dur_ms: durSec * 1000, state: 'none', substate: 'none',
     turn: `${S}/turn/1`, next_turn: null, running: [], ...o,
+  }
+}
+
+/** T1161 (QRY-30a): a compaction between this turn's calls, `note` way with a 0 estimate by default. */
+export function compaction(sec: number, o: Partial<CompactionRow> = {}): CompactionRow {
+  return {
+    type: 'compaction', id: `${S}/event/compaction/${sec}`, trigger: 'manual', pre_tokens: 223_953, post_tokens: 1994, duration_ms: 487,
+    ts_ms: at(sec), way: 'note', cost_est_usd: 0, read_before: 221_593, read_after: 17_086, write_after: 6699, ...o,
   }
 }
 

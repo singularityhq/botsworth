@@ -2,9 +2,9 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Ledger, type LedgerProps } from './Ledger'
-import { buildNodes, visibleRows, type ViewOpts } from './rowList.logic'
+import { buildNodes, costScaleOf, visibleRows, type ViewOpts } from './rowList.logic'
 import { toolNamesOfCalls } from './rowName'
-import { agent, at, call, gap, tool } from './testRows'
+import { agent, at, call, compaction, gap, tool } from './testRows'
 import { ledgerGrid, maxByMeasure } from './turn.logic'
 import type { AnyRow } from '../../api/types'
 
@@ -30,7 +30,7 @@ function mount(rows: AnyRow[], o: Partial<ViewOpts> = {}, p: Partial<LedgerProps
   const view = render(
     <Ledger
       items={items} turnEmpty={false} loading={false} search="" zoomed={false} order={opts.order}
-      env={{ tz: 'Asia/Kolkata', grid, measure: opts.order === 'duration' ? 'time' : 'cost', max: maxByMeasure(items), cursorId: null, onOpen: calls.open }}
+      env={{ tz: 'Asia/Kolkata', grid, measure: opts.order === 'duration' ? 'time' : 'cost', max: maxByMeasure(items), costScale: costScaleOf(items), parent: { name: 'this turn', cost: null }, cursorId: null, onOpen: calls.open }}
       toolNames={toolNamesOfCalls(nodes)} openAgents={opts.openAgents} firstTurnIsHuman maxGapMs={600_000} scroll={{ n: 0, mode: 'nearest' }}
       onToggleAgent={calls.toggle} onUnfold={calls.unfold} onShowAll={calls.all} onBandMore={calls.more} onBandRetry={calls.retry}
       {...p}
@@ -105,6 +105,27 @@ describe('Ledger rows (TRN-30 to TRN-34)', () => {
   })
 })
 
+describe('Ledger T1161 rows (C2, A5)', () => {
+  it('draws a compaction between the calls with its title, way, context and ≈$0', () => {
+    const c = compaction(30)
+    mount([call('c1', { sec: 0 }), c, call('c2', { sec: 40 })])
+    expect(screen.getByText('Compaction (manual)')).toBeTruthy()
+    expect(screen.getByText('plugin reload, no model call')).toBeTruthy()
+    expect(screen.getByText('context 224k → 2k')).toBeTruthy()
+    expect(screen.getByText('≈$0')).toBeTruthy()
+  })
+
+  it('draws a tool ghost bar with the ≈ carry amount, on the calls\' scale', () => {
+    const carry = { request_tok: 40, request_usd: 0.0011, result_tok: 6430, result_usd: 0.0514, reads: 52, read_first_call: 3, read_last_call: 57, reread_usd: 0.067, total_usd: 0.12 }
+    mount([call('c1', { sec: 0, cost_usd: 2, kinds: { reread: { tok: 100, usd: 1 }, new: { tok: 10, usd: 0.6 }, wrote: { tok: 5, usd: 0.4 } } }), tool('t1', { sec: 5, carry })])
+    expect(screen.getByText('≈$0.12')).toBeTruthy()
+    const ghost = document.querySelector('[data-row-id$="t1"] .border-dashed')
+    expect(ghost).toBeTruthy()
+    // S-b: the calls cost $2 and the carry $0.12, so the ghost is 6 % of the 104 px track, at least 2 px.
+    expect(Math.round(parseFloat(getComputedStyle(ghost!).width))).toBeCloseTo(6.24, 0)
+  })
+})
+
 describe('Ledger header, states and folds', () => {
   it('names the order in the column head', () => {
     mount([call('a')], { order: 'cost' })
@@ -158,7 +179,7 @@ describe('Ledger agent bands (TRN-35)', () => {
     const open = new Set([ag.id])
     const make = (bands: ViewOpts['bands']) => visibleRows(nodes, { ...base, openAgents: open, bands })
     const common = { turnEmpty: false, loading: false, search: '', zoomed: false, order: null, toolNames: new Map(), openAgents: open, firstTurnIsHuman: true, maxGapMs: 1, scroll: { n: 0, mode: 'nearest' as const }, onToggleAgent: () => {}, onUnfold: () => {}, onShowAll: () => {}, onBandMore: vi.fn(), onBandRetry: vi.fn() }
-    const env = { tz: 'UTC', grid: ledgerGrid(1004), measure: 'cost' as const, max: { cost: 1, time: 1, tokens: 1 }, cursorId: null, onOpen: () => {} }
+    const env = { tz: 'UTC', grid: ledgerGrid(1004), measure: 'cost' as const, max: { cost: 1, time: 1, tokens: 1 }, costScale: 1, parent: { name: 'this turn', cost: null }, cursorId: null, onOpen: () => {} }
     const { rerender } = render(<Ledger {...common} env={env} items={make(new Map([[ag.id, { status: 'loading' }]]))} />)
     expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
     rerender(<Ledger {...common} env={env} items={make(new Map([[ag.id, { status: 'error', message: 'boom' }]]))} />)
@@ -171,7 +192,7 @@ describe('Ledger agent bands (TRN-35)', () => {
     const ag = agent('ag', { n_rows: 3 })
     const nodes = buildNodes([ag])
     const common = { turnEmpty: false, loading: false, search: '', zoomed: false, toolNames: new Map(), openAgents: new Set<string>(), firstTurnIsHuman: true, maxGapMs: 1, scroll: { n: 0, mode: 'nearest' as const }, onToggleAgent: () => {}, onUnfold: () => {}, onShowAll: () => {}, onBandMore: () => {}, onBandRetry: () => {} }
-    const env = { tz: 'UTC', grid: ledgerGrid(1004), measure: 'cost' as const, max: { cost: 1, time: 1, tokens: 1 }, cursorId: null, onOpen: () => {} }
+    const env = { tz: 'UTC', grid: ledgerGrid(1004), measure: 'cost' as const, max: { cost: 1, time: 1, tokens: 1 }, costScale: 1, parent: { name: 'this turn', cost: null }, cursorId: null, onOpen: () => {} }
     const view = (order: 'cost' | 'duration' | null) => <Ledger {...common} order={order} env={env} items={visibleRows(nodes, { ...base, order })} />
     const { rerender } = render(view(null))
     expect(screen.getByRole('button', { name: '3 rows' })).toBeTruthy()
