@@ -52,6 +52,7 @@ from pathlib import Path
 
 from botsworth.query import Db, NotFound, QueryError, _conn, shapes, wire
 from botsworth.query.outline import resolve_op
+from botsworth.query.views import costs
 from botsworth.query.views import rows as R
 from botsworth.query.views.common import lookup_session, money, wire_split
 from botsworth.query.views.session import model_lines, turn_row

@@ -113,5 +113,44 @@
         "ttft_ms_mean": 900.5
       }
     ]
-  }
+  },
+  "kinds": {
+    "reread": {
+      "tok": 1000,
+      "usd": 0.01
+    },
+    "new": {
+      "tok": 200,
+      "usd": 0.02
+    },
+    "wrote": {
+      "tok": 50,
+      "usd": 0.001
+    }
+  },
+  "agents": [
+    {
+      "op": "claude_code/qf/session/-",
+      "name": "main thread",
+      "agent_type": null,
+      "model": "fixture-a",
+      "calls": 2,
+      "cost_usd": 0.031,
+      "kinds": {
+        "reread": {
+          "tok": 1000,
+          "usd": 0.01
+        },
+        "new": {
+          "tok": 200,
+          "usd": 0.02
+        },
+        "wrote": {
+          "tok": 50,
+          "usd": 0.001
+        }
+      },
+      "spawned_by": null
+    }
+  ]
 }

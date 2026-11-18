@@ -76,5 +76,80 @@
       "summary": "Plan the fix",
       "snippet": "Let me look at the rbac module"
     }
-  ]
+  ],
+  "kinds": {
+    "reread": {
+      "tok": 1000,
+      "usd": 0.01
+    },
+    "new": {
+      "tok": 200,
+      "usd": 0.02
+    },
+    "wrote": {
+      "tok": 50,
+      "usd": 0.001
+    }
+  },
+  "after_compaction": false,
+  "cost_kinds": {
+    "reread": {
+      "tok": 5000,
+      "usd": 0.05,
+      "rate_usd_per_mtok": 10.0,
+      "items": [
+        {
+          "label_key": "reread",
+          "tok": 5000,
+          "usd": 0.05,
+          "estimated": false
+        }
+      ]
+    },
+    "new": {
+      "tok": 1200,
+      "usd": 0.096,
+      "rate_usd_per_mtok": 80.0,
+      "items": [
+        {
+          "label_key": "input",
+          "tok": 10,
+          "usd": 4e-05,
+          "estimated": false
+        },
+        {
+          "label_key": "remainder",
+          "tok": 1190,
+          "usd": 0.09596,
+          "estimated": true
+        }
+      ]
+    },
+    "wrote": {
+      "tok": 200,
+      "usd": 0.004,
+      "rate_usd_per_mtok": 20.0,
+      "items": [
+        {
+          "label_key": "thinking",
+          "tok": 30,
+          "usd": 0.0006,
+          "estimated": false
+        },
+        {
+          "label_key": "text",
+          "tok": 60,
+          "usd": 0.0012,
+          "estimated": true
+        },
+        {
+          "label_key": "remainder",
+          "tok": 110,
+          "usd": 0.0022,
+          "estimated": true
+        }
+      ]
+    }
+  },
+  "usage_src": "src://claude_code/qf.jsonl#L1-L2"
 }

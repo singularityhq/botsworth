@@ -82,7 +82,21 @@
           "start_ms": 1791790250000,
           "end_ms": 1791790600000
         }
-      ]
+      ],
+      "kinds": {
+        "reread": {
+          "tok": 1000,
+          "usd": 0.01
+        },
+        "new": {
+          "tok": 200,
+          "usd": 0.02
+        },
+        "wrote": {
+          "tok": 50,
+          "usd": 0.001
+        }
+      }
     },
     {
       "type": "gap",
@@ -126,7 +140,21 @@
       "n_agents": 0,
       "n_skill_loads": 0,
       "n_failed": 0,
-      "agent_runs": []
+      "agent_runs": [],
+      "kinds": {
+        "reread": {
+          "tok": 1000,
+          "usd": 0.01
+        },
+        "new": {
+          "tok": 200,
+          "usd": 0.02
+        },
+        "wrote": {
+          "tok": 50,
+          "usd": 0.001
+        }
+      }
     }
   ]
 }

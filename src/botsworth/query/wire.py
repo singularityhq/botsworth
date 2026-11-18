@@ -44,6 +44,7 @@ class Money:
     cost_lower_bound: bool
     n_unpriced: int
 
+
 # ── §3.3 shared (T1161 cost kinds) ────────────────────────────────────────────
 
 
@@ -154,6 +155,7 @@ class CompactionRow:
     read_before: int | None
     read_after: int | None
     write_after: int | None
+
 
 @dataclass(frozen=True)
 class TimePart:

@@ -86,7 +86,21 @@
     ],
     "text_src": "src://claude_code/projects/-Users-a-bizdemo/a11ce5e5.jsonl#L120",
     "text_bytes": 120,
-    "n_turns_in_session": 2
+    "n_turns_in_session": 2,
+    "kinds": {
+      "reread": {
+        "tok": 1000,
+        "usd": 0.01
+      },
+      "new": {
+        "tok": 200,
+        "usd": 0.02
+      },
+      "wrote": {
+        "tok": 50,
+        "usd": 0.001
+      }
+    }
   },
   "rows": [
     {
@@ -123,7 +137,22 @@
           "summary": "Plan the fix",
           "snippet": "Let me look at the rbac module"
         }
-      ]
+      ],
+      "kinds": {
+        "reread": {
+          "tok": 1000,
+          "usd": 0.01
+        },
+        "new": {
+          "tok": 200,
+          "usd": 0.02
+        },
+        "wrote": {
+          "tok": 50,
+          "usd": 0.001
+        }
+      },
+      "after_compaction": false
     },
     {
       "type": "tool",
@@ -151,7 +180,18 @@
       "max_silence_ms": null,
       "result_bytes": 11000,
       "src": "src://claude_code/projects/-Users-a-bizdemo/a11ce5e5.jsonl#L120",
-      "user_wait": null
+      "user_wait": null,
+      "carry": {
+        "request_tok": 12.5,
+        "request_usd": 0.0003,
+        "result_tok": 300.0,
+        "result_usd": 0.0024,
+        "reads": 2,
+        "read_first_call": 3,
+        "read_last_call": 4,
+        "reread_usd": 0.0002,
+        "total_usd": 0.0029
+      }
     },
     {
       "type": "gap",
@@ -196,7 +236,21 @@
           "end_ms": 1791790600000,
           "wall_ms": 350000
         }
-      ]
+      ],
+      "kinds": {
+        "reread": {
+          "tok": 1000,
+          "usd": 0.01
+        },
+        "new": {
+          "tok": 200,
+          "usd": 0.02
+        },
+        "wrote": {
+          "tok": 50,
+          "usd": 0.001
+        }
+      }
     }
   ],
   "range": null

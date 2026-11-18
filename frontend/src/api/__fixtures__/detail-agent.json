@@ -64,7 +64,22 @@
           "summary": "Plan the fix",
           "snippet": "Let me look at the rbac module"
         }
-      ]
+      ],
+      "kinds": {
+        "reread": {
+          "tok": 1000,
+          "usd": 0.01
+        },
+        "new": {
+          "tok": 200,
+          "usd": 0.02
+        },
+        "wrote": {
+          "tok": 50,
+          "usd": 0.001
+        }
+      },
+      "after_compaction": false
     }
   ],
   "other_calls": {
@@ -91,5 +106,19 @@
     "claude-opus-5-5"
   ],
   "run_ms": 350000,
-  "n_rows": 28
+  "n_rows": 28,
+  "kinds": {
+    "reread": {
+      "tok": 1000,
+      "usd": 0.01
+    },
+    "new": {
+      "tok": 200,
+      "usd": 0.02
+    },
+    "wrote": {
+      "tok": 50,
+      "usd": 0.001
+    }
+  }
 }

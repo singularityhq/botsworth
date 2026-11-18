@@ -44,6 +44,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
+from pathlib import Path
 
 from botsworth.query import Db, NotFound, QueryError, _conn, shapes, wire, zone
 from botsworth.query.views import costs

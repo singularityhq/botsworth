@@ -44,6 +44,7 @@ from dataclasses import fields
 from botsworth import pointer
 from botsworth.query import Db, NotFound, QueryError, _conn, shapes, wire
 from botsworth.query.outline import resolve_op
+from botsworth.query.views import costs
 from botsworth.query.views import rows as R
 from botsworth.query.views.session import MAX_DEPTH, engagement_depth
 from botsworth.query.views.stretches import display_id
