@@ -5,7 +5,7 @@ import { countLines, fmtBytes, outputView, utf8Bytes, windowItems } from './deta
 import { ClampedLine, PagedLines } from './PagedLines'
 import { displayItems, outputRows } from './outputRows'
 import type { DisplayItem } from './outputRows'
-import { parseSpill } from './spill'
+import { parseSpill, type OutputMeta } from './spill'
 import { SPILL_CHUNK_BYTES, useSpillText } from './useSpillText'
 
 const KEY_COLUMN_MAX_CH = 28
@@ -18,24 +18,6 @@ interface OutputWellProps {
   src?: string
   /** The size and line count of the text as displayed, for the Output header; null when the stored size and a raw line count are right. */
   onMeta?: (meta: OutputMeta | null) => void
-}
-
-export interface OutputMeta {
-  size: string | null
-  lines: number
-}
-
-/**
- * T1158: the Output header's count and size for a source before any spill is loaded — the same rule the well
- * draws (a decoded key/value view counts its items, a spill preview counts its own lines). Null when the well has
- * no line count of its own (a tailed output: the header keeps the stored size alone).
- */
-export function outputMetaOf(text: string, tail: string | null): OutputMeta | null {
-  if (tail !== null) return null
-  const spill = parseSpill(text)
-  if (spill !== null) return { size: fmtBytes(utf8Bytes(spill.preview)), lines: countLines(spill.preview) }
-  const rows = outputRows(text)
-  return { size: null, lines: rows === null ? countLines(text) : displayItems(rows).length }
 }
 
 /**

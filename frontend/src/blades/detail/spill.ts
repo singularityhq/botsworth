@@ -8,7 +8,27 @@
  * DOES NOT: read spill files, fetch, or hold any text beyond the preview.
  */
 
-import { fmtBytes, utf8Bytes } from './detail.logic'
+import { countLines, fmtBytes, utf8Bytes } from './detail.logic'
+import { displayItems, outputRows } from './outputRows'
+
+/** T1158: the size and line count the Output header prints; `size` null keeps the stored size. */
+export interface OutputMeta {
+  size: string | null
+  lines: number
+}
+
+/**
+ * T1158: the Output header's count and size for a source before any spill is loaded — the same rule the well
+ * draws (a decoded key/value view counts its items, a spill preview counts its own lines). Null when the well has
+ * no line count of its own (a tailed output: the header keeps the stored size alone).
+ */
+export function outputMetaOf(text: string, tail: string | null): OutputMeta | null {
+  if (tail !== null) return null
+  const spill = parseSpill(text)
+  if (spill !== null) return { size: fmtBytes(utf8Bytes(spill.preview)), lines: countLines(spill.preview) }
+  const rows = outputRows(text)
+  return { size: null, lines: rows === null ? countLines(text) : displayItems(rows).length }
+}
 
 export interface SpillPreview {
   sizeLabel: string
