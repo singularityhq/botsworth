@@ -44,6 +44,7 @@ export function LedgerFrame({
       title={title}
       className={className}
       onClick={() => env.onOpen(node.id)}
+      style={{ columnGap: 12, padding: '0 20px' }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
         e.preventDefault()
