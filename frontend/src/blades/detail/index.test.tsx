@@ -321,10 +321,11 @@ describe('model call (DET-10 to DET-13, DET-70)', () => {
     expect(within(groups).queryByText('19 × $20 per M = $0.000380')).toBeNull()
   })
 
-  it('opens a tool part at its tool row, and marks the first call after a compaction', async () => {
+  it('opens a tool part at its tool row, marks the first call after a compaction, and shows both cache-write tiers', async () => {
     const detail = callDetail(C1, (DETAILS[C1.id] as CallDetail).sections, {
       cost_usd: 0.00438,
       after_compaction: true,
+      tok: { in: 2, cache_read: 0, cache_write: 10_000, cache_write_5m: 1_000, cache_write_1h: 9_000, out: 200, reasoning: null, total: 10_202 },
       cost_kinds: {
         reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
         new: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
@@ -341,6 +342,8 @@ describe('model call (DET-10 to DET-13, DET-70)', () => {
     mount(`t=1&step=${encodeURIComponent(C1.id)}`)
     const groups = await ui.findByRole('region', { name: 'Cost by part' })
     expect(within(groups).getByText(/fresh cache after compaction/)).toBeTruthy()
+    // E: both tiers rendered when both wrote (T1148 tiers on the `new` header).
+    expect(within(groups).getByText(/cache write \(5 m 1k · 1 h 9k\)/)).toBeTruthy()
     fireEvent.click(within(groups).getByRole('button', { name: 'Tool request · npm test' }))
     expect(params().get('step')).toBe(T1.id)
   })
