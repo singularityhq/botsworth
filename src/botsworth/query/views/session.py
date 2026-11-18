@@ -286,6 +286,8 @@ def _turn_row(turn: sqlite3.Row, facts: dict[str, dict]) -> wire.TurnRow:
             wire.AgentRun(r["op_id"], r["agent_name"], r["start_ms"], r["end_ms"])
             for r in facts["runs"].get(tid, ())
         ],
+        # FALLBACK-OK: interfaces.md QRY-43/QRY-11 — a turn with no attributed llm_call carries
+        # null kind values (no tokens, no parts to price)
         kinds=facts["kinds"].get(tid)
         or wire.Kinds(wire.KindVal(None, None), wire.KindVal(None, None), wire.KindVal(None, None)),
     )
@@ -338,6 +340,8 @@ def session_turns(
         by_turn = {t["op_id"]: eff[t["rowid"]] for t in turns}
         for c in est.compactions():
             # a compaction row sits after the turn its boundary record is in, before the next turn
+            # FALLBACK-OK: interfaces.md QRY-30a — a boundary whose turn is not among the
+            # session's main turns (a fork's turn) sits after the last turn
             at = by_turn.get(c.turn_op_id, len(turns))
             keyed.append(((at, 2, c.ts_ms or 0), c.row))
         keyed.sort(key=lambda kv: kv[0])

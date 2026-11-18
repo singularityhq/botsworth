@@ -128,7 +128,7 @@ def test_carry_matches_the_method_on_a_hand_derived_transcript(tmp_path):
     rows = Q.turn_rows(main_turn_of(db), db=db)
     tools = {r.id.rsplit("/", 1)[-1]: r for r in rows.rows if r.type == "tool"}
     # t1 (call 1): request 23 chars x out-ratio 200/26; result 7 chars x r2's write ratio 800/7;
-    # one re-read (call 3, the last before the compaction), at r1's own rates
+    # one re-read (call 3, the last before the compaction), at the reading call's own rate
     t1 = tools["t1"]
     assert t1.carry is not None
     req = 23 * 200 / 26
@@ -147,6 +147,40 @@ def test_carry_matches_the_method_on_a_hand_derived_transcript(tmp_path):
     assert abs(t2.carry.request_tok - 16 * 200 / 18) < TOL
     assert abs(t2.carry.result_tok - 4 * (800 / 4)) < TOL
     assert t2.carry.reread_usd == 0.0
+
+
+def call_with_cr(rid, second, cr, content):
+    """An assistant record whose usage carries `cr` cache-read tokens (0 is a real logged value)."""
+    rec = assistant(rid, second, content=content)
+    rec["message"]["usage"]["cache_read_input_tokens"] = cr
+    return rec
+
+
+def test_rereads_bill_at_the_reading_calls_rates_with_the_nearest_fallback(tmp_path):
+    # r1 carries the tool; r2 and r3 log cache read 0 (no rate of their own); r4 reads again.
+    # Each re-read is paid by the reading call: r3 falls back to the nearest call with a rate
+    # (r4), r4 uses its own — so reread_usd = (req + res) x (2 x r4's rate), not 0.
+    records = [
+        user("u0", 0, "hi there"),
+        call_with_cr("r1", 1, 0, [{"type": "text", "text": "abc"}, tool("t1", "Read", file_path="/repo/a")]),
+        result("t1", 2, "output!"),
+        call_with_cr("r2", 3, 0, [{"type": "text", "text": "zz"}]),
+        call_with_cr("r3", 4, 0, [{"type": "text", "text": "yy"}]),
+        call_with_cr("r4", 5, 5000, [{"type": "text", "text": "xx"}]),
+    ]
+    b = build(tmp_path, records)
+    db = tmp_path / "rr.db"
+    ingest.ingest([b], db=db)
+    rows = Q.turn_rows(main_turn_of(db), db=db)
+    t1 = next(r for r in rows.rows if r.type == "tool")
+    carry = t1.carry
+    assert carry is not None
+    req = 23 * 200 / 26
+    res = 7 * (800 / 7)
+    assert (carry.reads, carry.read_first_call, carry.read_last_call) == (2, 3, 4)
+    expected = (req + res) * (3e-7 + 3e-7)  # r3 (nearest: r4) + r4's own rate
+    assert abs(carry.reread_usd - expected) < TOL
+    assert carry.reread_usd > 0  # the old bug priced a zero-cache-read thread at 0
 
 
 def test_compaction_row_way_cost_and_the_after_flag(tmp_path):

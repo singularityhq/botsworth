@@ -351,6 +351,9 @@ class Agg:
         if leaf["cost_usd"] is not None:
             self.n_priced += 1
             self.cost += leaf["cost_usd"]
+            # NULL cost parts are 0 in the kind sums (the pattern of this block) —
+            # FALLBACK-OK: interfaces.md QRY-43/QRY-11 — a call without a part contributes 0 to
+            # that kind's USD; only part-priced calls keep the kind USD from turning null
             self.reread_usd += leaf["cost_cache_read_usd"] or 0.0
             self.new_usd += (leaf["cost_in_usd"] or 0.0) + (leaf["cost_cache_write_usd"] or 0.0)
             self.wrote_usd += leaf["cost_out_usd"] or 0.0

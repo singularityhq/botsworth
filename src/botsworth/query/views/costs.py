@@ -57,6 +57,9 @@ def _val(tok: int | None, usd: float | None, priced: int) -> wire.KindVal:
 def kinds_of_row(row: Mapping[str, Any]) -> wire.Kinds:
     """The three cost kinds of one `ops` row (its own cost-part and token columns). The kind USD
     is null when the row carries no cost parts (a reported-only total, QRY-43)."""
+    # NULL cost parts and tokens are 0 in the kind sums (the pattern every `x or 0` in this
+    # module follows) — FALLBACK-OK: interfaces.md QRY-43/QRY-11 — a call without a part or a
+    # price contributes 0 to that kind's USD and tokens; none at all leaves the kind USD null
     priced = any(
         row[c] is not None
         for c in ("cost_in_usd", "cost_cache_read_usd", "cost_out_usd", "cost_cache_write_usd")
@@ -222,6 +225,8 @@ def _content_chars(content: Any) -> int:
             return len(content.get("text") or "")  # FALLBACK-OK: calls.py _result_bytes
         return len(json.dumps(content, ensure_ascii=False))
     total = 0
+    # FALLBACK-OK: adapters/claude/sizes.py content_chars — the measure this port follows: a
+    # non-list content is measured in its own form, an empty one is 0
     for b in content or []:
         if isinstance(b, str):
             total += len(b)
@@ -259,7 +264,8 @@ def _summary_chars(src: str, roots: dict[str, Path] | None) -> int | None:
             try:
                 rec = json.loads(raw)
             except json.JSONDecodeError:
-                # FALLBACK-OK: adapters/claude/records.py — a malformed line was skipped at ingest
+                # FALLBACK-OK: adapters/__init__.py _iter_lines — a malformed line is skipped
+                # at ingest (no usable JSON), so the summary window skips it too
                 continue
             if rec.get("isCompactSummary"):
                 chars = _content_chars((rec.get("message") or {}).get("content"))
@@ -311,6 +317,8 @@ def _compactions(conn: sqlite3.Connection, root: int, roots: dict[str, Path] | N
             Compaction(
                 row=wire.CompactionRow(
                     id=ev["event_id"],
+                    # FALLBACK-OK: adapters/claude/events.py (design §4.11) — a trigger outside
+                    # manual/auto is stored as "unknown"
                     trigger=f.get("trigger") or "unknown",
                     pre_tokens=f.get("pre_tokens"),
                     post_tokens=f.get("post_tokens"),
@@ -385,7 +393,7 @@ class Costs:
         reads = max(0, last - first + 1)
         request_usd = request_tok * (cur.out_rate + nxt.write_rate)
         result_usd = result_tok * nxt.write_rate
-        reread_usd = (request_tok + result_tok) * cur.cr_rate * reads
+        reread_usd = (request_tok + result_tok) * self._reread_rate(tool["thread_rowid"], first, last)
         return wire.Carry(
             request_tok=request_tok,
             request_usd=request_usd,
@@ -396,6 +404,14 @@ class Costs:
             read_last_call=last if reads else None,
             reread_usd=reread_usd,
             total_usd=request_usd + result_usd + reread_usd,
+        )
+
+    def _reread_rate(self, thread_rowid: int, first: int, last: int) -> float:
+        """Sum of the cache-read rates of the calls that re-read (`first`..`last`, 1-based):
+        each re-read is paid by the reading call, at that call's own rate (QRY-43a)."""
+        calls = self.thread(thread_rowid)
+        return sum(
+            calls[k].cr_rate or _nearest_cr_rate(calls, k) for k in range(first - 1, min(last, len(calls)))
         )
 
     def _last_read(self, thread_rowid: int, n: int) -> int:
@@ -468,9 +484,23 @@ class Costs:
         ).fetchall()
 
 
+def _nearest_cr_rate(calls: Sequence[ThreadCall], k: int) -> float:
+    """The cache-read rate of the nearest call in the thread that has one.
+    FALLBACK-OK: interfaces.md QRY-43a — a reading call with no cache read of its own has no
+    cache-read rate; the nearest call's rate stands in for its re-reads."""
+    for d in range(1, len(calls)):
+        if k - d >= 0 and calls[k - d].cr_rate:
+            return calls[k - d].cr_rate
+        if k + d < len(calls) and calls[k + d].cr_rate:
+            return calls[k + d].cr_rate
+    return 0.0
+
+
 def _row_kinds(o: Mapping[str, Any]) -> wire.CostKinds:
     """`cost_kinds` without a thread position (a duplicate call): one exact item per kind that
-    has tokens, closed by `_kind` so the parts still sum to the kind."""
+    has tokens, closed by `_kind` so the parts still sum to the kind. Item USD falls to 0 when
+    the stored part is null — FALLBACK-OK: interfaces.md QRY-43b — a duplicate carries only its
+    stored parts, and a null part prices 0."""
     priced = o["cost_usd"] is not None
     new_tok = (
         (o["in_tok"] or 0) + (o["cache_write_tok"] or 0)
