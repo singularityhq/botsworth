@@ -465,7 +465,7 @@ describe('spilled tool output (T1158)', () => {
     expect((pager.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(ui.getByRole('button', { name: 'Back to preview' }))
     expect(await ui.findByText(/preview line one/)).toBeTruthy()
-    expect(ui.getByRole('button', { name: 'Show full output' })).toBeTruthy()
+    expect(ui.getByRole('button', { name: 'Load full output' })).toBeTruthy()
   })
 
   it('keeps the preview when the spilled file is gone', async () => {

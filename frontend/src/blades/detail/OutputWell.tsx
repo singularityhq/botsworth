@@ -81,7 +81,7 @@ export function OutputWell({ text, tail, session, src }: OutputWellProps) {
             </>
           ) : (
             <button type="button" onClick={() => { setBack(false); loaded.start() }} className={ACTION}>
-              {back ? 'Show full output' : 'Load full output'}
+              Load full output
             </button>
           )}
         </>
