@@ -7,9 +7,10 @@ import { Skeleton } from '../../ui/Skeleton'
 import { FinalTag } from '../turn/CallRow'
 import { ModelFlag } from '../turn/rowKit'
 import { durText } from '../turn/rowName'
+import { SplitBar } from '../shared/SplitBar'
 import {
-  cacheWriteTiers, contextTokensLine, costCaption, costSplitLine, planCall, speedNoteShown, SPEED_NOTE, speedTokS,
-  thinkingState, tokenLine, ttftText, type CallPlan,
+  cacheWriteTiers, contextTokensLine, costCaption, costPartSegments, costSplitLine, planCall, speedNoteShown, SPEED_NOTE, speedTokS,
+  thinkingState, tokenLine, ttftText, type CallPlan, type CostPartSegment,
 } from './detail.logic'
 import { ContextRow } from './ContextRow'
 import { Hero, HeroFigure, InfoLine, RowsSkeleton, Section, WellSkeleton } from './parts'
@@ -45,6 +46,23 @@ export function Stat({ icon, figure, label }: { icon: 'timer' | 'coins' | 'arrow
   )
 }
 
+const PART_FILL: Record<CostPartSegment['key'], string> = {
+  in: 'var(--cost-part-in)',
+  out: 'var(--cost-part-out)',
+  'cache read': 'var(--cost-part-cache-read)',
+  'cache write': 'var(--cost-part-cache-write)',
+}
+
+/** T1159: the value leads; the part and its tokens follow. */
+function costPartTip(p: CostPartSegment): React.ReactNode {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="fig text-ink1">{fmt.money(p.usd)} · {p.percent}</span>
+      <span className="text-ink3">{p.label}{p.tokenText ? ` · ${p.tokenText}` : ''}</span>
+    </div>
+  )
+}
+
 /** DET-10 to DET-14, DET-61 to DET-64: a model call. */
 export function CallDetailView({ ctx, row, detail, error, turnCost }: CallDetailProps) {
   const c: CallData | undefined = detail ?? row
@@ -56,6 +74,8 @@ export function CallDetailView({ ctx, row, detail, error, turnCost }: CallDetail
   const context = contextTokensLine(c.context_tokens)
   const split = detail ? costSplitLine(detail) : [] // FALLBACK-OK: DET-70 (the row has no cost split until the op detail arrives)
   const tiers = cacheWriteTiers(c.tok)
+  const parts = detail ? costPartSegments(detail) : [] // FALLBACK-OK: DET-70 (the row has no cost parts until the op detail arrives)
+  const drawn = new Map(parts.map((p) => [p.label, p] as const))
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
@@ -93,6 +113,19 @@ export function CallDetailView({ ctx, row, detail, error, turnCost }: CallDetail
           {c.stop_reason ? <span>stop {c.stop_reason}</span> : null}
         </div>
         {speedNoteShown(c) ? <InfoLine>{SPEED_NOTE}</InfoLine> : null}
+        {parts.length > 0 ? (
+          <SplitBar
+            label="Cost by part"
+            segments={parts.map((p) => ({
+              key: p.key,
+              value: p.usd,
+              style: { background: PART_FILL[p.key] },
+              title: p.title,
+              tip: costPartTip(p),
+              focusable: true,
+            }))}
+          />
+        ) : null}
         {tokens.length > 0 ? (
           <p className="text-ink3">
             {tokens.map((t, i) => (
@@ -106,13 +139,17 @@ export function CallDetailView({ ctx, row, detail, error, turnCost }: CallDetail
         {context ? <p className="text-ink3">{context}</p> : null}
         {split.length > 0 ? (
           <p className="text-ink3">
-            {split.map((p, i) => (
-              <span key={p.label}>
-                {i > 0 ? ' · ' : ''}
-                {p.label} <span className="fig text-ink2">{fmt.money(p.usd)}</span>
-                {p.label === 'cache write' && tiers ? ` ${tiers}` : null}
-              </span>
-            ))}
+            {split.map((p, i) => {
+              const part = drawn.get(p.label)
+              return (
+                <span key={p.label}>
+                  {i > 0 ? ' · ' : ''}
+                  {part ? <i className="mr-1 inline-block h-2 w-2 rounded-chip align-middle" style={{ background: PART_FILL[part.key] }} aria-hidden="true" /> : null}
+                  {p.label} <span className="fig text-ink2">{fmt.money(p.usd)}</span>
+                  {p.label === 'cache write' && tiers ? ` ${tiers}` : null}
+                </span>
+              )
+            })}
           </p>
         ) : null}
       </div>

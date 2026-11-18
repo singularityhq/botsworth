@@ -249,6 +249,70 @@ describe('model call (DET-10 to DET-13, DET-70)', () => {
     expect(ui.getByText('No price for mystery-1. This call is not in the cost totals.')).toBeTruthy()
   })
 
+  it('draws a cost bar with a tooltip on hover and focus, and swatches on the cost line', async () => {
+    const detail = callDetail(C1, (DETAILS[C1.id] as CallDetail).sections, {
+      cost_usd: 0.2,
+      cost_in_usd: 0.02,
+      cost_out_usd: 0.05,
+      cost_cache_read_usd: 0.03,
+      cost_cache_write_usd: 0.1,
+      tok: {
+        in: 2, cache_read: 1000, cache_write: 21_312, cache_write_5m: 0, cache_write_1h: 21_312,
+        out: 219, reasoning: null, total: 22_533,
+      },
+    })
+    serve({ details: { ...DETAILS, [C1.id]: detail } })
+    mount(`t=1&step=${encodeURIComponent(C1.id)}`)
+    const bar = await ui.findByRole('img', { name: 'Cost by part' })
+    const segs = within(bar).getAllByRole('img')
+    expect(segs).toHaveLength(4)
+    expect(segs.map((s) => s.getAttribute('aria-label'))).toEqual([
+      'in · 2 tokens · $0.02 · 10%',
+      'out · 219 tokens · $0.05 · 25%',
+      'cache read · 1k tokens · $0.03 · 15%',
+      'cache write · 21.3k tokens (1 h 21.3k) · $0.10 · 50%',
+    ])
+    expect(segs.map((s) => s.style.background)).toEqual([
+      'var(--cost-part-in)', 'var(--cost-part-out)', 'var(--cost-part-cache-read)', 'var(--cost-part-cache-write)',
+    ])
+    fireEvent.pointerEnter(segs[3])
+    const hovered = await screen.findByRole('tooltip')
+    expect(hovered.textContent).toContain('cache write')
+    expect(hovered.textContent).toContain('21.3k tokens (1 h 21.3k)')
+    expect(hovered.textContent).toContain('$0.10')
+    expect(hovered.textContent).toContain('50%')
+    fireEvent.pointerLeave(segs[3])
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+    fireEvent.focus(segs[1])
+    const focused = await screen.findByRole('tooltip')
+    expect(focused.textContent).toContain('out')
+    expect(focused.textContent).toContain('219 tokens')
+    expect(focused.textContent).toContain('$0.05')
+    expect(focused.textContent).toContain('25%')
+    const line = Array.from(document.querySelectorAll('[data-detail] p')).find((p) => p.textContent?.includes('$0.03'))!
+    expect(line.querySelectorAll('i[aria-hidden="true"]')).toHaveLength(4)
+  })
+
+  it('does not draw a $0 part, or a bar when no part has dollars', async () => {
+    const detail = callDetail(C1, (DETAILS[C1.id] as CallDetail).sections, {
+      cost_usd: 0.15, cost_in_usd: 0.05, cost_out_usd: 0, cost_cache_read_usd: null, cost_cache_write_usd: 0.1,
+    })
+    serve({ details: { ...DETAILS, [C1.id]: detail } })
+    mount(`t=1&step=${encodeURIComponent(C1.id)}`)
+    const segs = within(await ui.findByRole('img', { name: 'Cost by part' })).getAllByRole('img')
+    expect(segs.map((s) => s.getAttribute('aria-label'))).toEqual([
+      'in · 120 tokens · $0.05 · 33%',
+      'cache write · $0.10 · 67%',
+    ])
+  })
+
+  it('draws no bar while the cost parts are unknown', async () => {
+    serve()
+    mount(`t=1&step=${encodeURIComponent(C2.id)}`)
+    await ui.findByText('No price')
+    expect(ui.queryByRole('img', { name: 'Cost by part' })).toBeNull()
+  })
+
   it('a failed detail request shows "Couldn\'t load details" with Retry; the hero stays', async () => {
     const calls = serve({ detailFail: true })
     mount(`t=1&step=${encodeURIComponent(C1.id)}`)

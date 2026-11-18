@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentDetail, CallDetail, CallRow, GapRow, NextTurn } from '../../api/types'
 import { call } from '../turn/testRows'
 import {
-  cacheWriteTiers, callsLedger, charCount, clampOf, contextTokensLine, costCaption, costSplitLine, countLines, fmtBytes, gapBasis,
+  cacheWriteTiers, callsLedger, charCount, clampOf, contextTokensLine, costCaption, costPartSegments, costSplitLine, countLines, fmtBytes, gapBasis,
   gapCaption, imageLine, limitInference, outputView, planCall, prettyJson, senderOf, share, speedTokS, splitImages, splitLines,
   startsTurnLine, stepKind, thinkingState, tokenLine, toolStatus, ttftText,
 } from './detail.logic'
@@ -62,6 +62,57 @@ describe('the call hero numbers (T1148)', () => {
     expect(cacheWriteTiers({ cache_write_5m: 2000, cache_write_1h: null })).toBe('(5 m 2k)')
     expect(cacheWriteTiers({ cache_write_5m: 0, cache_write_1h: 0 })).toBeNull()
     expect(cacheWriteTiers({ cache_write_5m: null, cache_write_1h: null })).toBeNull()
+  })
+})
+
+describe('the call cost bar (T1159)', () => {
+  const priced = (o: Partial<Parameters<typeof costPartSegments>[0]> = {}): Parameters<typeof costPartSegments>[0] => ({
+    cost_usd: 0.2,
+    cost_in_usd: 0.02,
+    cost_out_usd: 0.05,
+    cost_cache_read_usd: 0.03,
+    cost_cache_write_usd: 0.1,
+    tok: tok({ in: 2, cache_read: 1000, cache_write: 21_312, cache_write_5m: 0, cache_write_1h: 21_312, out: 219 }),
+    ...o,
+  })
+
+  it('keeps the part order and sizes segments by dollars, with tokens and tiers in the title', () => {
+    const segs = costPartSegments(priced())
+    expect(segs.map((s) => [s.key, s.usd, s.percent])).toEqual([
+      ['in', 0.02, '10%'], ['out', 0.05, '25%'], ['cache read', 0.03, '15%'], ['cache write', 0.1, '50%'],
+    ])
+    expect(segs[0].tokenText).toBe('2 tokens')
+    expect(segs[1].title).toContain('219 tokens')
+    expect(segs[3].tokenText).toBe('21.3k tokens (1 h 21.3k)')
+    expect(segs[3].title).toBe('cache write · 21.3k tokens (1 h 21.3k) · $0.10 · 50%')
+  })
+
+  it('drops a $0 and a null part but keeps the rest in order', () => {
+    const segs = costPartSegments(priced({ cost_in_usd: 0, cost_cache_read_usd: null }))
+    expect(segs.map((s) => s.key)).toEqual(['out', 'cache write'])
+    expect(segs.map((s) => s.percent)).toEqual(['25%', '50%']) // cost_usd is still the whole: hidden parts do not rescale the rest
+  })
+
+  it('draws no bar when every part is null or $0', () => {
+    expect(costPartSegments(priced({
+      cost_in_usd: null, cost_out_usd: null, cost_cache_read_usd: null, cost_cache_write_usd: 0,
+    }))).toEqual([])
+  })
+
+  it('uses one decimal below 10 %, an integer at or above it', () => {
+    const segs = costPartSegments(priced({ cost_in_usd: 0.019, cost_out_usd: 0.001, cost_cache_read_usd: 0.06, cost_cache_write_usd: 0.12 }))
+    expect(segs.map((s) => s.percent)).toEqual(['9.5%', '0.5%', '30%', '60%'])
+  })
+
+  it('takes the whole from the drawn parts when cost_usd is null', () => {
+    const segs = costPartSegments(priced({ cost_usd: null, cost_in_usd: 0.01, cost_out_usd: 0.03, cost_cache_read_usd: null, cost_cache_write_usd: null }))
+    expect(segs.map((s) => s.percent)).toEqual(['25%', '75%'])
+  })
+
+  it('omits a null token count but still shows the cached tiers', () => {
+    const segs = costPartSegments(priced({ tok: tok({ cache_write: null, cache_write_5m: 2000, cache_write_1h: null }) }))
+    expect(segs[3].tokenText).toBe('(5 m 2k)')
+    expect(segs[3].title).toBe('cache write · (5 m 2k) · $0.10 · 50%')
   })
 })
 

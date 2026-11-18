@@ -134,6 +134,47 @@ export function cacheWriteTiers(tok: Pick<CallRow['tok'], 'cache_write_5m' | 'ca
   return parts.length > 0 ? `(${parts.join(' · ')})` : null
 }
 
+/** T1159: one drawn segment per priced cost part. The bar's width is the part's dollars (not its tokens). */
+export interface CostPartSegment {
+  key: 'in' | 'out' | 'cache read' | 'cache write'
+  label: string
+  usd: number
+  tokens: number | null
+  tiers: string | null
+  /** Tokens and cache-write tiers; null when neither is known. */
+  tokenText: string | null
+  percent: string
+  /** The plain-text form of the tooltip, used as the segment's focus label. */
+  title: string
+}
+
+/** T1159: one decimal below 10 %, an integer at or above it. */
+function costPartPercent(usd: number, whole: number): string {
+  const pct = (usd / whole) * 100
+  return pct < 10 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`
+}
+
+/** T1159: fixed order in, out, cache read, cache write; null and $0 parts are not drawn. */
+export function costPartSegments(
+  c: Pick<CallDetail, 'cost_usd' | 'cost_in_usd' | 'cost_out_usd' | 'cost_cache_read_usd' | 'cost_cache_write_usd' | 'tok'>,
+): CostPartSegment[] {
+  const all: [CostPartSegment['key'], number | null, number | null][] = [
+    ['in', c.cost_in_usd, c.tok.in], ['out', c.cost_out_usd, c.tok.out],
+    ['cache read', c.cost_cache_read_usd, c.tok.cache_read], ['cache write', c.cost_cache_write_usd, c.tok.cache_write],
+  ]
+  const drawn = all.flatMap(([key, usd, tokens]) => (usd === null || usd === 0 ? [] : [{
+    key, label: key, usd, tokens, tiers: key === 'cache write' ? cacheWriteTiers(c.tok) : null,
+  }]))
+  const sum = drawn.reduce((n, p) => n + p.usd, 0)
+  const whole = c.cost_usd !== null && c.cost_usd > 0 ? c.cost_usd : sum // FALLBACK-OK: T1159 (cost_usd may be null; the drawn parts are then the whole)
+  return drawn.map((p) => {
+    const percent = costPartPercent(p.usd, whole)
+    const tokenText = p.tokens === null ? p.tiers : `${fmt.tokens(p.tokens)} tokens${p.tiers ? ` ${p.tiers}` : ''}`
+    const title = [p.label, ...(tokenText ? [tokenText] : []), fmt.money(p.usd), percent].join(' · ')
+    return { ...p, tokenText, percent, title }
+  })
+}
+
 /** DET-11 (DM-47): output tokens per second of model time; "N tok/s out" only when both are above 0. The server's figure stands when it has one. */
 export function speedTokS(c: Pick<CallDetail, 'speed_tok_s' | 'tok' | 'dur_ms'>): number | null {
   if (c.speed_tok_s !== null && c.speed_tok_s > 0) return Math.round(c.speed_tok_s)

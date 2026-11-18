@@ -38,6 +38,12 @@
   --color-money-bar: #393455;
   --list-bar: #c46f88;
 
+  /* T1159: four categorical hues for the call's cost parts, validated on l2; not money or status hues. */
+  --cost-part-in: #3987e5;
+  --cost-part-out: #c98500;
+  --cost-part-cache-read: #199e70;
+  --cost-part-cache-write: #9085e9;
+
   /* SYS-8: error colours only the circle-alert glyph and the status text beside it */
   --color-error: #ff6b6b;
 

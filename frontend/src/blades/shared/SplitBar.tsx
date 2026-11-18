@@ -6,8 +6,12 @@ export interface Segment {
   key: string
   value: number
   style: CSSProperties
-  /** Tooltip text, e.g. "Waiting on you 30s". */
+  /** Plain-text tooltip, and the name a focusable segment announces. */
   title: string
+  /** Richer tooltip content; `title` stays its plain-text form for assistive tech. */
+  tip?: React.ReactNode
+  /** Adds a tab stop; for bars whose values are not printed beside them. */
+  focusable?: boolean
 }
 
 /** Width of an element in px, kept up to date by a ResizeObserver; 0 until measured. */
@@ -38,10 +42,13 @@ export function SplitBar({ segments, label }: { segments: readonly Segment[]; la
   return (
     <div ref={ref} role="img" aria-label={label} className="my-2 flex h-2 gap-0.5 overflow-hidden rounded-[4px] bg-l2">
       {shown.map((s, i) => (
-        <Tooltip key={s.key} content={s.title}>
+        <Tooltip key={s.key} content={s.tip ?? s.title}>
           <i
             className="block h-2"
             style={{ ...s.style, ...(widths ? { width: widths[i] } : { flexGrow: s.value, minWidth: 2 }) }}
+            role={s.focusable ? 'img' : undefined}
+            tabIndex={s.focusable ? 0 : undefined}
+            aria-label={s.focusable ? s.title : undefined}
           />
         </Tooltip>
       ))}
