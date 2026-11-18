@@ -599,6 +599,7 @@ API-26 — `GET /api/source?src=&part=&offset=&limit=` [changed] returns `Source
 - A missing source file returns 404 `source_missing` (design §9).
 - Command output head and tail (DET-24, DET-65): request `offset=0`. When `total_bytes` is larger than the bytes returned, request the tail with `offset = total_bytes − 16384`.
 - The agent ask and the turn text use `part=input` on `ask_src` and `part=text` on `text_src`.
+- `part=spill` (DET-72), Claude Code only: `src` is the `output_src` of a call whose output is a `<persisted-output>` wrapper. The response is the bytes of the spill file named in the wrapper, with `offset`/`limit` as for other parts and `total_bytes` the file size. The file is `<claude root>/<proj>/<sid>/tool-results/<basename>`: `proj` and `sid` come from the pointer's path, only the last component of the wrapper's path is used (it must match `[A-Za-z0-9._-]+` and not start with a dot), and the real path must stay inside that `tool-results` folder (a symlink out is refused). `locator` is `B<offset>+<len>` with `len` the real byte count; the chunk end is moved to a UTF-8 character boundary, so reading from `offset + len` onward and joining the texts gives the exact file text. A wrapper without a saved-output path, a non-Claude provider or an unsafe name returns 400; a missing file returns 404 `source_missing`.
 
   Scenario: Given a tool call whose result is 11 KB, when the client requests `output_src` with `part=output`, then `text` holds the whole output, `total_bytes` is its size, and `block = 'tool_result'`.
 
