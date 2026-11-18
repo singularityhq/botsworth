@@ -508,7 +508,7 @@ export type Detail = CallDetail | ToolDetail | AgentDetail | MessageDetail
 
 // ---- 3.9 Lazy full text -------------------------------------------------
 
-export type SourcePart = 'input' | 'output' | 'thinking' | 'text'
+export type SourcePart = 'input' | 'output' | 'thinking' | 'text' | 'spill'
 
 export interface SourceResponse {
   freshness: Freshness

@@ -147,7 +147,7 @@ function OutputSection({ session, t, detail }: { session: string; t: ToolData; d
         <WellSkeleton />
       ) : (
         <SourceBody session={session} src={src} part="output">
-          {(d) => <OutputWell text={d.text} tail={d.tail} />}
+          {(d) => <OutputWell text={d.text} tail={d.tail} session={session} src={src} />}
         </SourceBody>
       )}
     </Section>

@@ -92,11 +92,11 @@ const DETAILS: Record<string, Detail> = {
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const empty = (kind: string): FindResult => ({ freshness: fixtures.sessionFind.freshness as FindResult['freshness'], kind, total: 0, hits: [], per_turn: {} })
-
 interface Opts {
   detailFail?: boolean
   detailDelay?: Promise<void>
   sources?: typeof SOURCES
+  spills?: Record<string, 'gone' | { text: string }>
   details?: Record<string, Detail>
   /** Rows added to turn 1: the turn blade drops a step its rows do not hold. */
   extra?: AnyRow[]
@@ -114,6 +114,17 @@ function serve(o: Opts = {}) {
       if (p.endsWith('/turns')) return reply(200, TURNS)
       if (p.endsWith('/find')) return reply(200, empty(u.searchParams.get('kind')!))
       if (p === '/api/source') {
+        if (u.searchParams.get('part') === 'spill') {
+          const sp = o.spills?.[u.searchParams.get('src')!]
+          if (sp === undefined || sp === 'gone') return reply(404, { error: 'spill file not found', code: 'source_missing' })
+          const bytes = new TextEncoder().encode(sp.text)
+          const off = Number(u.searchParams.get('offset') ?? 0)
+          const limit = Number(u.searchParams.get('limit') ?? 65536)
+          let end = Math.min(off + limit, bytes.length)
+          while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end -= 1
+          const body: SourceResponse = { freshness: fixtures.source.freshness as SourceResponse['freshness'], text: new TextDecoder().decode(bytes.subarray(off, end)), total_bytes: bytes.length, drift: false, file: 'f', locator: `B${off}+${end - off}`, block: null }
+          return reply(200, body)
+        }
         const s = sources[u.searchParams.get('src')!]
         if (s === undefined || s === 'gone') return reply(404, { error: 'source file not found', code: 'source_missing' })
         const total = s.total ?? new TextEncoder().encode(s.text).length
@@ -396,6 +407,67 @@ describe('tool (DET-20 to DET-24, DET-65, DET-66)', () => {
     serve({ details: { [d.id]: toolDetail(d) }, extra: [d] })
     mount(`t=1&step=${encodeURIComponent(d.id)}`)
     expect(await ui.findByText('This call waited for your approval. Its duration includes the wait and the run after it.')).toBeTruthy()
+  })
+})
+
+describe('spilled tool output (T1158)', () => {
+  const spillWrapper = (preview: string) =>
+    `<persisted-output>\nOutput too large (38KB). Full output saved to: /tmp/claude/x/abc.txt\n\nPreview (first 2KB):\n${preview}\n</persisted-output>`
+  const withSpill = (text: string, preview = 'preview line one\npreview line two') => ({
+    sources: { ...SOURCES, 'src://out1': { text: spillWrapper(preview), block: 'tool_result' } },
+    spills: { 'src://out1': { text } },
+  })
+  const openSpill = async () => {
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    expect(await ui.findByText('Preview · first 2 KB of 38KB')).toBeTruthy()
+    fireEvent.click(await ui.findByRole('button', { name: 'Load full output' }))
+  }
+
+  it('shows the preview first, then pages 500 lines at a time with First, Next, Last and Back to preview', async () => {
+    const text = Array.from({ length: 5000 }, (_, i) => `line ${i + 1}`).join('\n')
+    serve(withSpill(text))
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    expect(await ui.findByText('Preview · first 2 KB of 38KB')).toBeTruthy()
+    expect(ui.getByText(/preview line one/)).toBeTruthy()
+    expect(ui.queryByText('line 1')).toBeNull()
+    fireEvent.click(ui.getByRole('button', { name: 'Load full output' }))
+
+    await waitFor(() => expect(ui.getByTestId('output-lines').children.length).toBe(500))
+    const well = ui.getByTestId('output-lines')
+    const pager = within(well.parentElement!)
+    expect(await ui.findByText('Lines 1–500 of 5,000')).toBeTruthy()
+    expect(well.textContent).toContain('line 500')
+    expect(well.textContent).not.toContain('line 501')
+    fireEvent.click(pager.getByRole('button', { name: 'Next' }))
+    expect(await ui.findByText('Lines 501–1,000 of 5,000')).toBeTruthy()
+    expect(ui.getByTestId('output-lines').textContent).toContain('line 501')
+    fireEvent.click(pager.getByRole('button', { name: 'Last' }))
+    expect(await ui.findByText('Lines 4,501–5,000 of 5,000')).toBeTruthy()
+    expect((pager.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(ui.getByRole('button', { name: 'Back to preview' }))
+    expect(await ui.findByText(/preview line one/)).toBeTruthy()
+    expect(ui.getByRole('button', { name: 'Show full output' })).toBeTruthy()
+  })
+
+  it('keeps the preview when the spilled file is gone', async () => {
+    serve({ ...withSpill('full text'), spills: { 'src://out1': 'gone' } })
+    await openSpill()
+    expect(await ui.findByText('Full output is no longer on disk')).toBeTruthy()
+    expect(ui.getByText(/preview line one/)).toBeTruthy()
+  })
+
+  it('cuts a paged line over 5000 characters with the omitted count', async () => {
+    serve(withSpill(`first\n${'x'.repeat(5200)}`))
+    await openSpill()
+    expect(await ui.findByText(/200 more characters/)).toBeTruthy()
+    expect(ui.getByTestId('output-lines').textContent?.match(/x/g)?.length).toBe(5000)
+  })
+
+  it('cuts a long value in the JSON key/value view of a small spill', async () => {
+    serve(withSpill(JSON.stringify({ log: 'y'.repeat(5200) })))
+    await openSpill()
+    expect(await ui.findByText(/200 more characters/)).toBeTruthy()
+    expect(ui.getByTestId('output-lines').textContent?.match(/y/g)?.length).toBe(5000)
   })
 })
 
