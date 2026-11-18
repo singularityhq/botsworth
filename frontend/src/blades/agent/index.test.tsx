@@ -54,6 +54,12 @@ const DETAIL: Detail = {
   speed_tok_s: null,
   speed_basis: 'present',
   sections: [],
+  cost_kinds: {
+    reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+    new: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+    wrote: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+  },
+  usage_src: 'src://nested',
 } as unknown as Detail
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
