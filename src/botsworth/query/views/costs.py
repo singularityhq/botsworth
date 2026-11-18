@@ -198,7 +198,9 @@ def thread_calls(conn: sqlite3.Connection, thread_rowid: int) -> list[ThreadCall
             cost_cache_write_usd=r["cost_cache_write_usd"],
         )
         call.out_ratio = _ratio(nonthink, chars)
-        call.write_ratio = _ratio((r["cache_write_tok"] or 0) - prev_out, r["new_chars"])
+        # FALLBACK-OK: interfaces.md QRY-43a — a call that writes less cache than the previous
+        # call's output added no net new context; a negative ratio would show negative tokens
+        call.write_ratio = _ratio(max(0, (r["cache_write_tok"] or 0) - prev_out), r["new_chars"])
         call.out_rate = _rate(r["cost_out_usd"], r["out_tok"])
         call.write_rate = _rate(r["cost_cache_write_usd"], r["cache_write_tok"])
         call.cr_rate = _rate(r["cost_cache_read_usd"], r["cache_read_tok"])

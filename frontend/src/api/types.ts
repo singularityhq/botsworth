@@ -254,7 +254,8 @@ export interface CostKindItem {
   tok: number
   usd: number
   estimated: boolean
-  op?: string
+  /** QRY-43b: the tool op id for a tool part; the API sends `null` for every other part. */
+  op?: string | null
 }
 export interface CostKind {
   tok: number | null

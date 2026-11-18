@@ -282,18 +282,18 @@ describe('model call (DET-10 to DET-13, DET-70)', () => {
       cost_usd: 0.175084,
       tok: { in: 2, cache_read: 1000, cache_write: 21312, cache_write_5m: 0, cache_write_1h: 21312, out: 219, reasoning: null, total: 22_533 },
       cost_kinds: {
-        reread: { tok: 1000, usd: 0.0002, rate_usd_per_mtok: 0.2, items: [{ label_key: 'reread', tok: 1000, usd: 0.0002, estimated: false }] },
+        reread: { tok: 1000, usd: 0.0002, rate_usd_per_mtok: 0.2, items: [{ label_key: 'reread', tok: 1000, usd: 0.0002, estimated: false, op: null }] },
         new: {
           tok: 21_314, usd: 0.170504, rate_usd_per_mtok: 8,
           items: [
-            { label_key: 'input', tok: 2, usd: 0.000008, estimated: false },
-            { label_key: 'remainder', tok: 21_312, usd: 0.170496, estimated: true },
+            { label_key: 'input', tok: 2, usd: 0.000008, estimated: false, op: null },
+            { label_key: 'remainder', tok: 21_312, usd: 0.170496, estimated: true, op: null },
           ],
         },
         wrote: {
           tok: 219, usd: 0.00438, rate_usd_per_mtok: 20,
           items: [
-            { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false },
+            { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false, op: null },
             { label_key: 'tool_request', tok: 200, usd: 0.004, estimated: true, op: T1.id },
           ],
         },

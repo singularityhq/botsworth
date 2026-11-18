@@ -10,19 +10,19 @@ afterEach(cleanup)
 const CALL4: CostKinds = {
   reread: {
     tok: 17086, usd: 0.0034172000000000004, rate_usd_per_mtok: 0.2,
-    items: [{ label_key: 'reread', tok: 17086, usd: 0.0034172000000000004, estimated: false }],
+    items: [{ label_key: 'reread', tok: 17086, usd: 0.0034172000000000004, estimated: false, op: null }],
   },
   new: {
     tok: 21314, usd: 0.17050400000000002, rate_usd_per_mtok: 7.999624659847988,
     items: [
-      { label_key: 'input', tok: 2, usd: 8e-6, estimated: false },
-      { label_key: 'remainder', tok: 21312, usd: 0.170496, estimated: true },
+      { label_key: 'input', tok: 2, usd: 8e-6, estimated: false, op: null },
+      { label_key: 'remainder', tok: 21312, usd: 0.170496, estimated: true, op: null },
     ],
   },
   wrote: {
     tok: 219, usd: 0.00438, rate_usd_per_mtok: 20,
     items: [
-      { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false },
+      { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false, op: null },
       { label_key: 'tool_request', tok: 200.00000000000003, usd: 0.004000000000000001, estimated: true, op: 'toolu_01' },
     ],
   },
@@ -60,6 +60,18 @@ describe('T1161 cost groups (G4-1, G4-5)', () => {
     const region = ui.getByRole('region', { name: 'Cost by part' })
     expect(within(region).getAllByText('≈')).toHaveLength(2)
     expect(within(region).getByRole('button', { name: 'Tool request · Skill team-lead' })).toBeTruthy()
+  })
+
+  it('draws a plain label, not a link, for a part whose op is null (QRY-43b)', () => {
+    const ui = render(<CostGroups {...base} kinds={CALL4} />)
+    const region = ui.getByRole('region', { name: 'Cost by part' })
+    // The real API sends `"op": null` for every part that is not a tool: no link, no dead click.
+    for (const name of ['Re-read', 'Uncached input', 'Everything else', 'Thinking']) {
+      expect(within(region).queryByRole('button', { name })).toBeNull()
+      expect(within(region).getByText(name).className).not.toContain('text-struct')
+    }
+    // Only a tool part is a link, and it keeps the tool's name.
+    expect(within(region).getByRole('button', { name: 'Tool request · Skill team-lead' }).className).toContain('text-struct')
   })
 
   it('draws no groups for a reported-total-only provider (omp)', () => {

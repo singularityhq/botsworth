@@ -8,15 +8,15 @@ const CALL4: CostKinds = {
     tok: 17086,
     usd: 0.0034172000000000004,
     rate_usd_per_mtok: 0.2,
-    items: [{ label_key: 'reread', tok: 17086, usd: 0.0034172000000000004, estimated: false }],
+    items: [{ label_key: 'reread', tok: 17086, usd: 0.0034172000000000004, estimated: false, op: null }],
   },
   new: {
     tok: 21314,
     usd: 0.17050400000000002,
     rate_usd_per_mtok: 7.999624659847988,
     items: [
-      { label_key: 'input', tok: 2, usd: 8e-6, estimated: false },
-      { label_key: 'remainder', tok: 21312, usd: 0.170496, estimated: true },
+      { label_key: 'input', tok: 2, usd: 8e-6, estimated: false, op: null },
+      { label_key: 'remainder', tok: 21312, usd: 0.170496, estimated: true, op: null },
     ],
   },
   wrote: {
@@ -24,7 +24,7 @@ const CALL4: CostKinds = {
     usd: 0.00438,
     rate_usd_per_mtok: 20,
     items: [
-      { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false },
+      { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false, op: null },
       {
         label_key: 'tool_request',
         tok: 200.00000000000003,

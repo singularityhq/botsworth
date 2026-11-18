@@ -123,13 +123,14 @@ function Item({
   onToggle: () => void
   onOpenRow: (op: string) => void
 }) {
+  const op = it.op ?? null // QRY-43b: the API sends `op: null` for every part that is not a tool
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {it.op !== undefined ? (
+        {op !== null ? (
           <button
             type="button"
-            onClick={() => onOpenRow(it.op!)}
+            onClick={() => onOpenRow(op)}
             title={`Open ${it.name}`}
             className="min-w-0 truncate text-left text-struct transition-colors duration-150 hover:underline"
           >

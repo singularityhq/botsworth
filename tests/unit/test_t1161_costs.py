@@ -234,3 +234,27 @@ def test_cost_kinds_parts_sum_exactly_to_their_kind(tmp_path):
     assert detail.usage_src.startswith("src://claude_code/")
     # the kinds of the detail row are the call's own kinds
     assert abs(kind_sum(detail.kinds) - detail.cost_usd) < TOL
+
+
+def test_no_negative_estimate_when_cache_write_is_below_previous_output(tmp_path):
+    """QRY-43a: cache write below the previous call's output gives a 0 write ratio, never a negative one."""
+    rows = [
+        assistant("n1", 1, out=5000, content=[tool("t1", "Read", file_path="/repo/a")]),
+        result("t1", 2, "0123456789"),  # 10 chars: r2's new_chars
+        assistant("n2", 3, out=100, content=[{"type": "text", "text": "ok"}]),  # cache write 1000 < 5000
+    ]
+    b = build(tmp_path, rows)
+    db = tmp_path / "negative.db"
+    ingest.ingest([b], db=db)
+    calls = [r for r in Q.turn_rows(main_turn_of(db), db=db).rows if r.type == "call"]
+    detail = Q.detail(calls[1].id, db=db)
+    for kind in (detail.cost_kinds.new, detail.cost_kinds.wrote):
+        for item in kind.items:
+            assert item.tok >= 0, item
+            assert item.usd >= -TOL, item
+        assert abs(sum(i.usd for i in kind.items) - (kind.usd or 0.0)) < TOL
+    result_items = [i for i in detail.cost_kinds.new.items if i.label_key == "tool_result"]
+    assert len(result_items) == 1 and result_items[0].tok == 0 and result_items[0].usd == 0
+    tool_row = [r for r in Q.turn_rows(main_turn_of(db), db=db).rows if r.type == "tool"][0]
+    assert tool_row.carry is not None and tool_row.carry.result_tok == 0
+    assert tool_row.carry.total_usd >= 0
