@@ -206,6 +206,25 @@ export function clampOf(text: string, limit: number, visual: number | null = nul
 export const OUTPUT_HEAD = 20
 export const OUTPUT_TAIL = 5
 
+export interface Windowed<T> {
+  head: T[]
+  /** Items between head and tail; their values are in `middle`. */
+  hidden: number
+  middle: T[]
+  tail: T[]
+}
+
+/** DET-24: the head/hidden/middle/tail split shared by raw output lines and JSON display items. */
+export function windowItems<T>(items: readonly T[]): Windowed<T> {
+  if (items.length <= OUTPUT_HEAD + OUTPUT_TAIL) return { head: items.slice(), hidden: 0, middle: [], tail: [] }
+  return {
+    head: items.slice(0, OUTPUT_HEAD),
+    hidden: items.length - OUTPUT_HEAD - OUTPUT_TAIL,
+    middle: items.slice(OUTPUT_HEAD, items.length - OUTPUT_TAIL),
+    tail: items.slice(items.length - OUTPUT_TAIL),
+  }
+}
+
 export interface OutputView {
   head: string[]
   /** Lines between head and tail; their text is in `middle`. */
@@ -222,15 +241,7 @@ export interface OutputView {
  */
 export function outputView(first: string, tailText: string | null, tailCut = true): OutputView {
   if (tailText === null) {
-    const lines = splitLines(first)
-    if (lines.length <= OUTPUT_HEAD + OUTPUT_TAIL) return { head: lines, hidden: 0, middle: [], tail: [], partial: false }
-    return {
-      head: lines.slice(0, OUTPUT_HEAD),
-      hidden: lines.length - OUTPUT_HEAD - OUTPUT_TAIL,
-      middle: lines.slice(OUTPUT_HEAD, lines.length - OUTPUT_TAIL),
-      tail: lines.slice(lines.length - OUTPUT_TAIL),
-      partial: false,
-    }
+    return { ...windowItems(splitLines(first)), partial: false }
   }
   // The first fetch ends mid-line: its last line is not trusted. The tail's first line starts mid-line: it is not trusted either.
   const head = splitLines(first).slice(0, -1).slice(0, OUTPUT_HEAD)

@@ -302,6 +302,47 @@ describe('tool (DET-20 to DET-24, DET-65, DET-66)', () => {
     expect(ui.getByRole('button', { name: 'Hide 189 lines' })).toBeTruthy()
   })
 
+  it('JSON output reads as key/value rows with decoded newlines', async () => {
+    const text = JSON.stringify({ result: { name: 'alpha', note: 'first\nsecond' }, ok: true })
+    serve({ sources: { ...SOURCES, 'src://out1': { text, block: 'tool_result' } } })
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    const out = await ui.findByTestId('output-lines')
+    expect(within(out).getByText('result.name')).toBeTruthy()
+    expect(within(out).getByText('alpha')).toBeTruthy()
+    expect(within(out).getByText('result.note')).toBeTruthy()
+    expect(within(out).getByText('first')).toBeTruthy()
+    expect(within(out).getByText('second')).toBeTruthy()
+    expect(within(out).getByText('ok')).toBeTruthy()
+    expect(out.textContent).not.toContain('\\n')
+    expect(within(out).getByText('result.name').parentElement?.style.gridTemplateColumns).toBe('11ch minmax(0, 1fr)')
+  })
+
+  it('a 100-line string value counts its display lines and expands', async () => {
+    const log = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join('\n')
+    serve({ sources: { ...SOURCES, 'src://out1': { text: JSON.stringify({ log }), block: 'tool_result' } } })
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    const out = await ui.findByTestId('output-lines')
+    expect(within(out).getByText('log')).toBeTruthy()
+    expect(out.textContent).toContain('line 19')
+    expect(ui.queryByText('line 20')).toBeNull()
+    expect(ui.getByText('line 96')).toBeTruthy()
+    const divider = ui.getByRole('button', { name: '… 76 more lines' })
+    expect(divider.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(divider)
+    expect(ui.getByText('line 20')).toBeTruthy()
+    expect(ui.getByText('line 95')).toBeTruthy()
+    expect(ui.getByRole('button', { name: 'Hide 76 lines' })).toBeTruthy()
+  })
+
+  it('non-JSON output keeps its raw text and needs no divider', async () => {
+    const text = 'plain output\nsecond line'
+    serve({ sources: { ...SOURCES, 'src://out1': { text, block: 'tool_result' } } })
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    const out = await ui.findByTestId('output-lines')
+    expect(out.textContent).toBe('plain output\nsecond line')
+    expect(ui.queryByRole('button', { name: /more lines/ })).toBeNull()
+  })
+
   it('exit 0 reads "exit 0" in ink3; a tool with no status shows no status', async () => {
     const ok = tool('t2', { sec: 1, exit_code: 0, status: 'ok', result_bytes: 0 })
     const none = tool('t3', { sec: 2, exit_code: null, status: null, result_bytes: 0 })
