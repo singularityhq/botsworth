@@ -26,16 +26,16 @@ const structured = (overrides: Record<string, unknown> = {}) =>
 
 describe('parseSpill', () => {
   it('reads the size label and the preview between the marker and the closing tag', () => {
-    expect(parseSpill(wrapper('first line\nsecond line'))).toEqual({ sizeLabel: '89.4KB', preview: 'first line\nsecond line', previewBytes: null })
+    expect(parseSpill(wrapper('first line\nsecond line'))).toEqual({ sizeLabel: '89.4KB', preview: 'first line\nsecond line', previewBytes: null, recordedBytes: null })
   })
 
   it('works when the closing tag is absent', () => {
-    expect(parseSpill(wrapper('cut text', false))).toEqual({ sizeLabel: '89.4KB', preview: 'cut text', previewBytes: null })
+    expect(parseSpill(wrapper('cut text', false))).toEqual({ sizeLabel: '89.4KB', preview: 'cut text', previewBytes: null, recordedBytes: null })
   })
 
   it('falls back to the blank line when there is no preview marker', () => {
     const text = '<persisted-output>\nOutput too large (38KB). Full output saved to: /tmp/x/abc.txt\n\nraw preview\n</persisted-output>'
-    expect(parseSpill(text)).toEqual({ sizeLabel: '38KB', preview: 'raw preview', previewBytes: null })
+    expect(parseSpill(text)).toEqual({ sizeLabel: '38KB', preview: 'raw preview', previewBytes: null, recordedBytes: null })
   })
 
   it('returns null for ordinary output and for text without the size line', () => {
@@ -44,17 +44,17 @@ describe('parseSpill', () => {
   })
 
   it('reads a structured tool result with a byte-length preview', () => {
-    expect(parseSpill(structured({ stdout: 'héllo' }))).toEqual({ sizeLabel: '38 KB', preview: 'héllo', previewBytes: utf8Bytes('héllo') })
+    expect(parseSpill(structured({ stdout: 'héllo' }))).toEqual({ sizeLabel: '38 KB', preview: 'héllo', previewBytes: utf8Bytes('héllo'), recordedBytes: 38874 })
   })
 
   it('appends non-empty stderr after a blank line', () => {
-    expect(parseSpill(structured({ stdout: 'out', stderr: 'err' }))).toEqual({ sizeLabel: '38 KB', preview: 'out\n\nerr', previewBytes: utf8Bytes('out\n\nerr') })
+    expect(parseSpill(structured({ stdout: 'out', stderr: 'err' }))).toEqual({ sizeLabel: '38 KB', preview: 'out\n\nerr', previewBytes: utf8Bytes('out\n\nerr'), recordedBytes: 38874 })
   })
 
   it('uses pretty JSON when stdout is not a string', () => {
     const text = structured({ stdout: 42 })
     const pretty = JSON.stringify(JSON.parse(text), null, 2)
-    expect(parseSpill(text)).toEqual({ sizeLabel: '38 KB', preview: pretty, previewBytes: utf8Bytes(pretty) })
+    expect(parseSpill(text)).toEqual({ sizeLabel: '38 KB', preview: pretty, previewBytes: utf8Bytes(pretty), recordedBytes: 38874 })
   })
 
   it('returns null when the size is missing or is not a number', () => {

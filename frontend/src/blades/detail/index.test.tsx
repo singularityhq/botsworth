@@ -326,6 +326,9 @@ describe('tool (DET-20 to DET-24, DET-65, DET-66)', () => {
     expect(within(out).getByText('ok')).toBeTruthy()
     expect(out.textContent).not.toContain('\\n')
     expect(within(out).getByText('result.name').parentElement?.style.gridTemplateColumns).toBe('11ch minmax(0, 1fr)')
+    // The header counts the displayed rows, not the one raw JSON line.
+    expect(ui.queryByText(/ · 1 lines$/)).toBeNull()
+    expect(ui.getByText(/ · 5 lines$/)).toBeTruthy()
   })
 
   it('a 100-line string value counts its display lines and expands', async () => {
@@ -466,6 +469,17 @@ describe('spilled tool output (T1158)', () => {
     fireEvent.click(ui.getByRole('button', { name: 'Back to preview' }))
     expect(await ui.findByText(/preview line one/)).toBeTruthy()
     expect(ui.getByRole('button', { name: 'Load full output' })).toBeTruthy()
+  })
+
+  it('the header counts the preview, then the full output, and notes a file smaller than the recorded size', async () => {
+    serve(withStructured())
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    expect(await ui.findByText('Preview · 23 B of 38 KB')).toBeTruthy()
+    expect(ui.getByText('23 B · 1 lines')).toBeTruthy()
+    fireEvent.click(await ui.findByRole('button', { name: 'Load full output' }))
+    expect(await ui.findByText('full spill text')).toBeTruthy()
+    expect(ui.getByText(/the file is smaller than the 38 KB Claude recorded/)).toBeTruthy()
+    expect(ui.getByText('15 B · 1 lines')).toBeTruthy()
   })
 
   it('keeps the preview when the spilled file is gone', async () => {

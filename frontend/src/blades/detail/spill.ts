@@ -15,6 +15,8 @@ export interface SpillPreview {
   preview: string
   /** UTF-8 bytes of the preview for a structured result; null for the wrapper's fixed 2 KB cut. */
   previewBytes: number | null
+  /** The size Claude recorded for the spill file, in bytes; null when only the wrapper's text label is known. */
+  recordedBytes: number | null
 }
 
 export interface SpillLocator {
@@ -45,7 +47,7 @@ function parseWrapper(text: string): SpillPreview | null {
   const close = preview.indexOf(CLOSE)
   if (close >= 0) preview = preview.slice(0, close)
   if (preview.endsWith('\n')) preview = preview.slice(0, -1)
-  return { sizeLabel, preview, previewBytes: null }
+  return { sizeLabel, preview, previewBytes: null, recordedBytes: null }
 }
 
 function parseStructured(text: string): SpillPreview | null {
@@ -65,7 +67,7 @@ function parseStructured(text: string): SpillPreview | null {
   const preview = typeof stdout === 'string'
     ? typeof stderr === 'string' && stderr !== '' ? `${stdout}\n\n${stderr}` : stdout
     : JSON.stringify(root, null, 2)
-  return { sizeLabel: fmtBytes(size), preview, previewBytes: utf8Bytes(preview) }
+  return { sizeLabel: fmtBytes(size), preview, previewBytes: utf8Bytes(preview), recordedBytes: size }
 }
 
 export function parseLocator(locator: string): SpillLocator {

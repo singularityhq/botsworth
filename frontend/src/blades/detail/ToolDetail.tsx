@@ -1,5 +1,5 @@
 import { USER_WAIT_NOTE } from '../shared/states'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ToolDetail as ToolDetailWire, ToolRow } from '../../api/types'
 import { fmt } from '../../lib/format'
 import { ErrorCard } from '../../ui/ErrorCard'
@@ -10,6 +10,7 @@ import type { LoadError } from './CallDetail'
 import { countLines, fmtBytes, isShell, prettyJson, SILENCE_NOTE_MS, toolStatus } from './detail.logic'
 import { Disclosure, Hero, HeroFigure, InfoLine, Section, WellSkeleton } from './parts'
 import { OutputWell } from './OutputWell'
+import type { OutputMeta as ShownMeta } from './OutputWell'
 import { SourceBody } from './SourceBody'
 import { useSourceText } from './useSourceText'
 import { TextWell } from './TextWell'
@@ -131,6 +132,8 @@ function RawInput({ session, src }: { session: string; src: string }) {
 
 /** DET-24, DET-65: "Output" with its size and line count, the head, the divider and the tail. */
 function OutputSection({ session, t, detail }: { session: string; t: ToolData; detail: ToolDetailWire | undefined }) {
+  const [shown, setShown] = useState<ShownMeta | null>(null)
+  const onMeta = useCallback((m: ShownMeta | null) => setShown(m), [])
   if (t.result_bytes === 0) {
     return (
       <Section title="Output">
@@ -142,22 +145,23 @@ function OutputSection({ session, t, detail }: { session: string; t: ToolData; d
   if (detail !== undefined && !src) return null // DET-69: the call has no output source
   const size = t.result_bytes !== null && t.result_bytes > 0 ? fmtBytes(t.result_bytes) : null
   return (
-    <Section title="Output" aside={<OutputMeta size={size} session={session} src={src} />}>
+    <Section title="Output" aside={<OutputMeta size={size} shown={shown} session={session} src={src} />}>
       {src === undefined ? (
         <WellSkeleton />
       ) : (
         <SourceBody session={session} src={src} part="output">
-          {(d) => <OutputWell text={d.text} tail={d.tail} session={session} src={src} />}
+          {(d) => <OutputWell text={d.text} tail={d.tail} session={session} src={src} onMeta={onMeta} />}
         </SourceBody>
       )}
     </Section>
   )
 }
 
-/** "11 KB · 214 lines": the size is known from the store, the line count once the whole text is in. */
-function OutputMeta({ size, session, src }: { size: string | null; session: string; src: string | undefined }) {
+/** "11 KB · 214 lines": the size is known from the store, the line count once the whole text is in; a decoded view counts itself. */
+function OutputMeta({ size, shown, session, src }: { size: string | null; shown: ShownMeta | null; session: string; src: string | undefined }) {
   const s = useSourceText(session, src ?? null, 'output')
-  const lines = s.status === 'ready' && !s.data.tooLarge ? `${countLines(s.data.text)} lines` : null
-  const text = [size, lines].filter((x): x is string => x !== null).join(' · ')
+  // T1158: when the well shows a decoded view (key/value rows, a spill preview or the full spill), the header counts that view.
+  const lines = shown !== null ? `${shown.lines} lines` : s.status === 'ready' && !s.data.tooLarge ? `${countLines(s.data.text)} lines` : null
+  const text = [shown?.size ?? size, lines].filter((x): x is string => x !== null).join(' · ')
   return text === '' ? null : <span>{text}</span>
 }

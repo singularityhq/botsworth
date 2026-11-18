@@ -1,7 +1,7 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from '../../ui/Icon'
-import { fmtBytes, outputView, windowItems } from './detail.logic'
+import { countLines, fmtBytes, outputView, utf8Bytes, windowItems } from './detail.logic'
 import { ClampedLine, PagedLines } from './PagedLines'
 import { displayItems, outputRows } from './outputRows'
 import type { DisplayItem } from './outputRows'
@@ -16,6 +16,13 @@ interface OutputWellProps {
   tail: string | null
   session?: string
   src?: string
+  /** The size and line count of the text as displayed, for the Output header; null when the stored size and a raw line count are right. */
+  onMeta?: (meta: OutputMeta | null) => void
+}
+
+export interface OutputMeta {
+  size: string | null
+  lines: number
 }
 
 /**
@@ -26,7 +33,7 @@ interface OutputWellProps {
  * T1158: a persisted-output wrapper or a structured tool-result object shows a preview until "Load full output"; the full text is paged,
  *   or is a key/value view when it is at most 1 MiB of JSON. Values and paged lines over 5000 characters are cut with an ink3 suffix.
  */
-export function OutputWell({ text, tail, session, src }: OutputWellProps) {
+export function OutputWell({ text, tail, session, src, onMeta }: OutputWellProps) {
   const [open, setOpen] = useState(false)
   const [back, setBack] = useState(false)
   const spill = useMemo(() => (tail === null ? parseSpill(text) : null), [text, tail])
@@ -56,6 +63,14 @@ export function OutputWell({ text, tail, session, src }: OutputWellProps) {
   const partial = json === null && raw.partial
   const keyCh = json === null ? 0 : Math.min(KEY_COLUMN_MAX_CH, json.items.reduce((n, item) => (item.kind === 'kv' ? Math.max(n, item.key.length) : n), 0))
   const gridStyle = { gridTemplateColumns: `${keyCh}ch minmax(0, 1fr)` }
+  // T1158: the header counts what the well shows, not the raw JSON text, which is one line.
+  const metaLines = paged ? loaded.lines.length : json !== null ? json.items.length : null
+  const metaSize = isFull ? fmtBytes(loaded.totalBytes) : spill !== null ? fmtBytes(utf8Bytes(spill.preview)) : null
+  const metaPreview = spill !== null && !isFull ? countLines(spill.preview) : null
+  const metaCount = metaLines ?? metaPreview
+  useEffect(() => {
+    onMeta?.(metaCount === null ? null : { size: metaSize, lines: metaCount })
+  }, [onMeta, metaCount, metaSize])
   const totalLabel = loaded.totalBytes > 0 ? fmtBytes(loaded.totalBytes) : (spill?.sizeLabel ?? '')
   const empty = !paged && (json === null ? raw.head.length === 0 && raw.tail.length === 0 : json.items.length === 0)
 
@@ -68,7 +83,12 @@ export function OutputWell({ text, tail, session, src }: OutputWellProps) {
         </>
       ) : isFull ? (
         <>
-          <span>Full output · {fmtBytes(loaded.totalBytes)}</span>
+          <span>
+            Full output · {fmtBytes(loaded.totalBytes)}
+            {spill.recordedBytes !== null && loaded.totalBytes < spill.recordedBytes
+              ? ` · the file is smaller than the ${fmtBytes(spill.recordedBytes)} Claude recorded`
+              : ''}
+          </span>
           <button type="button" onClick={() => setBack(true)} className={ACTION}>Back to preview</button>
         </>
       ) : (
