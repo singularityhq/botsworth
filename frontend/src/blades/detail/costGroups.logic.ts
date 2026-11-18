@@ -111,7 +111,7 @@ export function groupsOf(
   })
 }
 
-/** Σ items of a group; QRY-43b guarantees this equals the group's `usd` (the group sum test's seam). */
+/** Σ of a group's drawn parts; a single-exact group draws none — its header is the part. Use `groupsSum` for the call's exact total. */
 export function groupSum(g: CostGroup): number {
   return g.items.reduce((s, i) => s + i.usd, 0)
 }

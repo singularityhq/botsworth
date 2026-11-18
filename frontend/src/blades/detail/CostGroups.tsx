@@ -98,7 +98,7 @@ function Group({
         </MoneyFigure>
       </span>
       <span className="fig text-right text-ink3" title="share of this call">
-        {g.shareText ?? '—' /* FALLBACK-OK: SYS-29 (a call with no whole to take a share of shows no percent) */}
+        {g.shareText ?? '—' /* FALLBACK-OK: DET-10 (a call with no whole to take a share of shows no percent) */}
       </span>
       {notes.length > 0 ? <p className="col-span-5 text-label text-ink3">{notes.join(' · ')}</p> : null}
       {openKey === headKey ? (

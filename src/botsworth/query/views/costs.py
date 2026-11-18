@@ -66,11 +66,13 @@ def _new_tok(row: Mapping[str, Any]) -> int | None:
     """QRY-43 `new` tokens: uncached input + cache write; null when the call records neither."""
     if row["in_tok"] is None and row["cache_write_tok"] is None:
         return None
+    # FALLBACK-OK: interfaces.md QRY-43 — a call with one of the two parts contributes 0 for the missing one
     return (row["in_tok"] or 0) + (row["cache_write_tok"] or 0)
 
 
 def _new_usd(row: Mapping[str, Any], priced: bool) -> float | None:
     """QRY-43 `new` USD: input + cache write when the row is priced, else null. One rule for every caller."""
+    # FALLBACK-OK: interfaces.md QRY-43 — a call without one of the part prices contributes 0 for it
     return (row["cost_in_usd"] or 0) + (row["cost_cache_write_usd"] or 0) if priced else None
 
 
