@@ -17,6 +17,8 @@ GUARANTEES:
   string, so the URL already varies by zone); a matching `If-None-Match` gets 304 and the view does not
   run. `ingest/status`, `source`, and every data route while an ingest holds the lock (QRY-40) send
   `Cache-Control: no-store` and no ETag.
+- `/api/source` also accepts `part=spill`, which returns the confined Claude spill file with the same
+  response fields and paging; bad wrappers map to 400 and missing spill files to 404.
 - Responses over 32 KB are gzipped when the request accepts gzip (API-52).
 - Path ids are percent-encoded by the client (op ids contain '/' and '#') and decoded per segment; a raw
   '/' inside an id does not match a route (API-1).
@@ -159,7 +161,7 @@ def _source(ids: list[str], q: P.Query) -> dict[str, Any]:
         raise QueryError("src is required")
     return {
         "id_or_src": src,
-        "part": P.choice(q, "part", ("input", "output", "thinking", "text")),
+        "part": P.choice(q, "part", ("input", "output", "thinking", "text", "spill")),
         "offset": P.int_in(q, "offset", 0, None, 0),
         "max_bytes": P.int_in(q, "limit", 1, 1048576, 65536),
     }

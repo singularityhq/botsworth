@@ -22,15 +22,26 @@ GUARANTEES:
   starts at `toolUseResult` (the structured copy of a Claude tool result) reports
   the type of `message.content.0`.
 - `content_hash` is the one hash adapters use to emit `h`.
+- `resolve_spill(p, wrapper, roots, offset, max_bytes)` reads the spill file named by a Claude
+  `persisted-output` wrapper: `{text, total_bytes, file, locator}`, paged with a byte-range locator over
+  the spill file's UTF-8 bytes. Only the wrapper's basename is used; the session directory comes from
+  `p.relpath` and the read is confined to `<root>/<proj>/<sid>/tool-results`.
+  A chunk is extended by at most three bytes to the next UTF-8 character boundary (EOF is a boundary),
+  so consecutive reads with the next offset equal to `offset + <locator length>` concatenate to the
+  exact decoded file text.
 EXPECTS: `roots` maps provider -> directory the relpath is relative to
-  (`DEFAULT_ROOTS` for the real corpus).
+  (`DEFAULT_ROOTS` for the real corpus). `resolve_spill` expects the wrapper text from a `part=output`
+  read of the same pointer and a Claude pointer whose relpath starts `<proj>/<sid>`.
 FAILURE BEHAVIOR: bad grammar -> `PointerError`; missing file or a locator past
   end of file -> `SourceMissing`; a json path that does not exist in the
-  record -> `PointerError`.
+  record -> `PointerError`; an invalid spill wrapper, unsafe basename, symlink escape or non-Claude
+  provider -> `PointerError`; a missing spill file -> `SourceMissing`.
 DOES NOT: cache text; choose which part of a record is "output".
 KNOWN LIMITATIONS: parse also accepts the bracket index form `content[0]` that
   B1-B3 streams emit and normalizes it to `content.0`; a paged slice that cuts a
-  multi-byte character drops the partial character.
+  multi-byte character drops the partial character. `resolve_spill` decodes with
+  `errors="ignore"` like `resolve`; a caller-chosen offset inside a character still drops the partial
+  character.
 """
 
 from __future__ import annotations
@@ -97,6 +108,8 @@ _URI = re.compile(
     r"(?:/(?P<path>[^?]+))?(?:\?h=(?P<h>[0-9a-f]+))?"
 )
 _BRACKET = re.compile(r"\[(\d+)\]")
+_WRAPPER_PATH = re.compile(r"Full output saved to: (?P<path>.+)$")
+_SPILL_BASENAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
 def content_hash(data: bytes) -> str:
@@ -173,6 +186,88 @@ def _read_bytes(file: Path, loc: Bytes) -> bytes:
     with file.open("rb") as f:
         f.seek(loc.start)
         return f.read(loc.length)
+
+
+def _spill_dir(relpath: str, roots: dict[str, Path]) -> Path:
+    parts = relpath.split("/")
+    if len(parts) < 2 or any(not x or x in (".", "..") for x in parts):
+        raise PointerError(f"cannot locate session in {relpath!r}")
+    proj, second = parts[:2]
+    sid = second[: -len(".jsonl")] if second.endswith(".jsonl") else second
+    if not sid or sid in (".", ".."):
+        raise PointerError(f"cannot locate session in {relpath!r}")
+    return Path(roots["claude_code"]) / proj / sid / "tool-results"
+
+
+def _utf8_extra(data: bytes) -> int:
+    """Bytes needed after `data` to finish its last UTF-8 sequence (0 at a boundary)."""
+    if not data:
+        return 0
+    i = len(data) - 1
+    while i >= 0 and 0x80 <= data[i] < 0xC0:
+        i -= 1
+    if i < 0:
+        return 0
+    lead = data[i]
+    if 0xC2 <= lead <= 0xDF:
+        size = 2
+    elif 0xE0 <= lead <= 0xEF:
+        size = 3
+    elif 0xF0 <= lead <= 0xF4:
+        size = 4
+    else:
+        return 0
+    return max(0, size - (len(data) - i))
+
+
+def resolve_spill(
+    p: Pointer,
+    wrapper: str,
+    roots: dict[str, Path] | None = None,
+    offset: int = 0,
+    max_bytes: int = 65536,
+) -> dict[str, Any]:
+    """Read the spill file named by a Claude persisted-output wrapper, confined to p's session."""
+    if p.provider != "claude_code":
+        raise PointerError(f"spill files are only available for claude_code, not {p.provider!r}")
+    roots = DEFAULT_ROOTS if roots is None else roots
+    if p.provider not in roots:
+        raise PointerError(f"no root for provider {p.provider!r}")
+    if offset < 0 or max_bytes < 0:
+        raise PointerError("offset and max_bytes must be >= 0")
+    if not wrapper.startswith("<persisted-output>"):
+        raise PointerError("not a persisted-output wrapper")
+    saved_path: str | None = None
+    for line in wrapper.splitlines():
+        match = _WRAPPER_PATH.search(line.strip())
+        if match is not None:
+            saved_path = match["path"].strip()
+            break
+    if saved_path is None:
+        raise PointerError("persisted-output wrapper has no saved-output path")
+    basename = saved_path.rsplit("/", 1)[-1]
+    if basename.startswith(".") or not _SPILL_BASENAME.fullmatch(basename):
+        raise PointerError(f"unsafe spill basename {basename!r}")
+    base = _spill_dir(p.relpath, roots)
+    file = base / basename
+    real_base, real_file = base.resolve(), file.resolve()
+    if not real_file.is_relative_to(real_base):
+        raise PointerError(f"spill file escapes {real_base}: {real_file}")
+    if not file.is_file():
+        raise SourceMissing(str(file))
+    total_bytes = file.stat().st_size
+    with file.open("rb") as f:
+        f.seek(offset)
+        chunk = f.read(max_bytes)
+        extra = _utf8_extra(chunk)
+        if extra:
+            chunk += f.read(extra)
+    return {
+        "text": chunk.decode("utf-8", errors="ignore"),
+        "total_bytes": total_bytes,
+        "file": str(file),
+        "locator": str(Bytes(offset, len(chunk))),
+    }
 
 
 def _block_type(record: Any, path: str) -> str | None:

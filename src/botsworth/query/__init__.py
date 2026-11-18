@@ -10,6 +10,8 @@ GUARANTEES:
 - `show`, `timeline`, `steps`, `source`, `outline` per §5.2 / §6.1a; display ids
   (`T12.3`, qualified `<session_id>:T12.3`) and stable ids (op_id,
   step_id = `<turn_id>#<ordinal>`) are both accepted wherever an id is.
+- `source(..., part="spill")` returns the confined Claude spill file named by a persisted-output
+  wrapper, with the `SourceResponse` fields and offset/limit paging of other parts.
 - `sessions`, `projects`, `availability` serve the HTTP listings (§6.3).
 - Each call opens the store read-only and closes it, unless given an open
   `sqlite3.Connection` (`db=`), which it leaves open.
@@ -27,6 +29,7 @@ FAILURE BEHAVIOR: invalid query JSON -> `QueryError` (HTTP 400, CLI exit 1);
   missing store -> `NoStore(QueryError)` (HTTP 503 `no_store`, CLI exit 2); schema mismatch ->
   `SchemaMismatch(QueryError)` (HTTP 503 `schema_mismatch`, CLI exit 2); missing source file ->
   `SourceMissing` (re-exported from botsworth.pointer; HTTP 404).
+  an invalid spill wrapper or non-Claude source -> `QueryError` (400).
 DOES NOT: ingest; read source files except in `source()`.
 KNOWN LIMITATIONS: no rolling windows (D16); no per-skill cost/time (D15);
   container `segments` (D19) are not served — the schema has no column.
@@ -40,6 +43,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from botsworth import pointer
 from botsworth.pointer import SourceMissing
 from botsworth.store.location import resolve_db
 from botsworth.store.schema import SCHEMA_VERSION
@@ -185,9 +189,21 @@ def source(
     db: Db = None,
     roots: dict[str, Path] | None = None,
 ) -> dict[str, Any]:
-
+    if part == "spill":
+        if not (isinstance(offset, int) and offset >= 0):
+            raise QueryError("offset must be >= 0")
+        if not (isinstance(max_bytes, int) and 1 <= max_bytes <= views_text.MAX_LIMIT):
+            raise QueryError(f"limit must be 1..{views_text.MAX_LIMIT}")
     with _conn(db) as conn:
-        return views_text.source(id_or_src, part, offset, max_bytes, conn, roots)
+        if part != "spill":
+            return views_text.source(id_or_src, part, offset, max_bytes, conn, roots)
+        src = id_or_src if id_or_src.startswith(pointer.SCHEME) else _outline.resolve_src(conn, id_or_src)
+        output = views_text.source(src, "output", 0, views_text.MAX_LIMIT, conn, roots)
+        try:
+            spill = pointer.resolve_spill(pointer.parse(src), output["text"], roots, offset, max_bytes)
+        except pointer.PointerError as exc:
+            raise QueryError(str(exc)) from exc
+        return {**output, **spill}
 
 
 def outline(scope_id: str, depth: int = 1, db: Db = None) -> dict[str, Any]:
