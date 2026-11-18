@@ -7,7 +7,7 @@ import { PointerLine } from './parts'
 
 /** S1: one grid for the group headers and their parts — label, share track, tokens, $, share of the call. */
 const TRACK = 72
-const GRID = `minmax(0,1fr) ${TRACK}px 64px 96px 56px`
+const GRID = `minmax(0,1fr) ${TRACK}px 76px 96px 56px`
 
 export interface CostGroupsProps {
   /** QRY-43b: the call's kinds and their named parts. */
@@ -91,7 +91,7 @@ function Group({
         <span className="truncate font-medium text-ink1">{g.label}</span>
       </span>
       <span aria-hidden="true" />
-      <span className="fig text-right text-ink3">{g.tok === null ? '—' : `${fmt.tokens(g.tok)} tok`}</span>
+      <span className="fig whitespace-nowrap text-right text-ink3">{g.tok === null ? '—' : `${fmt.tokens(g.tok)} tok`}</span>
       <span className="flex justify-end">
         <MoneyFigure open={openKey === headKey} onClick={() => onToggle(headKey)} label={`${g.label} total: how this number was made`}>
           {tipMoney(g.usd)}

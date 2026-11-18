@@ -68,7 +68,7 @@ describe('T1161 cost groups (G4-1, G4-5)', () => {
     const region = ui.getByRole('region', { name: 'Cost by part' })
     const grids = Array.from(region.querySelectorAll('[style*="grid-template-columns"]')).map((e) => e.getAttribute('style'))
     expect(grids).toHaveLength(3) // one per group
-    for (const g of grids) expect(g).toContain('grid-template-columns: minmax(0,1fr) 72px 64px 96px 56px')
+    for (const g of grids) expect(g).toContain('grid-template-columns: minmax(0,1fr) 72px 76px 96px 56px')
     expect(region.querySelectorAll('.bg-rule-soft').length).toBe(4) // one track per drawn part (the single re-read is the header)
   })
 
