@@ -26,6 +26,19 @@ export interface OutputMeta {
 }
 
 /**
+ * T1158: the Output header's count and size for a source before any spill is loaded — the same rule the well
+ * draws (a decoded key/value view counts its items, a spill preview counts its own lines). Null when the well has
+ * no line count of its own (a tailed output: the header keeps the stored size alone).
+ */
+export function outputMetaOf(text: string, tail: string | null): OutputMeta | null {
+  if (tail !== null) return null
+  const spill = parseSpill(text)
+  if (spill !== null) return { size: fmtBytes(utf8Bytes(spill.preview)), lines: countLines(spill.preview) }
+  const rows = outputRows(text)
+  return { size: null, lines: rows === null ? countLines(text) : displayItems(rows).length }
+}
+
+/**
  * DET-24: a tool's output in an l2 mono well. JSON objects and arrays read as flattened key/value rows; other text stays raw.
  * The first 20 display lines, a clickable divider "… N more lines" that opens the rest in place, then the last 5. A short row is one
  * display line; a long row is its key line plus one line per value line. 25 lines or fewer show whole. Empty output reads "Empty" (ink3).

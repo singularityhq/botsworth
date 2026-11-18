@@ -585,7 +585,7 @@ describe('spilled tool output (T1158)', () => {
     fireEvent.click(await ui.findByRole('button', { name: 'Load full output' }))
     expect(await ui.findByText('full spill text')).toBeTruthy()
     expect(ui.getByText(/the file is smaller than the 38 KB Claude recorded/)).toBeTruthy()
-    expect(ui.getByText('15 B · 1 lines')).toBeTruthy()
+    expect(await ui.findByText('15 B · 1 lines')).toBeTruthy()
   })
 
   it('keeps the preview when the spilled file is gone', async () => {

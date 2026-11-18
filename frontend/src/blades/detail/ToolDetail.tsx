@@ -7,9 +7,9 @@ import { Icon } from '../../ui/Icon'
 import { Tooltip } from '../../ui/Tooltip'
 import { DERIVED_TIP, toolName } from '../turn/rowName'
 import type { LoadError } from './CallDetail'
-import { countLines, fmtBytes, isShell, prettyJson, SILENCE_NOTE_MS, toolStatus } from './detail.logic'
+import { fmtBytes, isShell, prettyJson, SILENCE_NOTE_MS, toolStatus } from './detail.logic'
 import { Disclosure, Hero, HeroFigure, InfoLine, Section, WellSkeleton } from './parts'
-import { OutputWell } from './OutputWell'
+import { OutputWell, outputMetaOf } from './OutputWell'
 import type { OutputMeta as ShownMeta } from './OutputWell'
 import { SourceBody } from './SourceBody'
 import { useSourceText } from './useSourceText'
@@ -157,11 +157,13 @@ function OutputSection({ session, t, detail }: { session: string; t: ToolData; d
   )
 }
 
-/** "11 KB · 214 lines": the size is known from the store, the line count once the whole text is in; a decoded view counts itself. */
+/** "11 KB · 214 lines": the size is known from the store, the line count the well draws (T1158). */
 function OutputMeta({ size, shown, session, src }: { size: string | null; shown: ShownMeta | null; session: string; src: string | undefined }) {
   const s = useSourceText(session, src ?? null, 'output')
-  // T1158: when the well shows a decoded view (key/value rows, a spill preview or the full spill), the header counts that view.
-  const lines = shown !== null ? `${shown.lines} lines` : s.status === 'ready' && !s.data.tooLarge ? `${countLines(s.data.text)} lines` : null
-  const text = [shown?.size ?? size, lines].filter((x): x is string => x !== null).join(' · ')
+  // T1158: a loaded full spill wins; before that, the header applies the well's own rule to the source text, so the
+  // two never disagree for a render (the loaded spill lives only in the well's hook).
+  const meta = shown ?? (s.status === 'ready' ? outputMetaOf(s.data.text, s.data.tail) : null)
+  const lines = meta === null ? null : `${meta.lines} lines`
+  const text = [meta?.size ?? size, lines].filter((x): x is string => x !== null).join(' · ')
   return text === '' ? null : <span>{text}</span>
 }
