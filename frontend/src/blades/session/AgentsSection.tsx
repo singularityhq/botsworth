@@ -1,0 +1,100 @@
+import type { AgentTotal, Kinds } from '../../api/types'
+import { fmt } from '../../lib/format'
+import { Money, Tokens } from '../../ui/figures'
+import { Icon } from '../../ui/Icon'
+import { CostBar } from '../shared/CostBar'
+import { CostTip } from '../shared/CostTip'
+import { KINDS, kindsTotal } from '../shared/costBar.logic'
+
+const GRID = 'minmax(0,1fr) 48px 56px 104px 72px'
+
+interface AgentsSectionProps {
+  /** QRY-29a: the session's agents, main thread first, then each engagement in start order. */
+  agents: readonly AgentTotal[]
+  /** QRY-43: the session's own kinds — the total row's bar. */
+  sessionKinds: Kinds
+  /** The session's cost; Σ agent $ equals it (QRY-29a). Null while the session loads. */
+  sessionCost: number | null
+  onOpenAgent: (op: string) => void
+}
+
+/**
+ * T1161 (A3, QRY-29a): the Agents section above the turn list — the main thread first, then each subagent
+ * engagement: calls, tokens, its cost bar (S-b, against the largest agent) and its $. A click opens that agent's
+ * existing view. The total row is the session: Σ agent $ equals the session's cost, with a full-width bar.
+ */
+export function AgentsSection({ agents, sessionKinds, sessionCost, onOpenAgent }: AgentsSectionProps) {
+  if (agents.length === 0) return null
+  const scale = Math.max(0, ...agents.map((a) => a.cost_usd ?? 0))
+  const sumCost = agents.reduce((s, a) => s + (a.cost_usd ?? 0), 0)
+  const sumCalls = agents.reduce((s, a) => s + a.calls, 0)
+  const sumTokens = tokTotalOf(agents)
+  return (
+    <section aria-label="Agents of the session" className="shrink-0 border-b border-hair py-2">
+      <div className="grid items-center gap-x-3 px-4 text-label text-ink3" style={{ gridTemplateColumns: GRID, height: 24 }}>
+        <span>Agents</span>
+        <span className="text-right">calls</span>
+        <span className="text-right">tokens</span>
+        <span />
+        <span className="text-right">cost</span>
+      </div>
+      {agents.map((a) => (
+        <AgentLine key={a.op} agent={a} scale={scale} sessionCost={sessionCost} onOpen={a.spawned_by === null ? null : () => onOpenAgent(a.op)} />
+      ))}
+      <div className="mt-1 grid items-center gap-x-3 border-t border-hair px-4" style={{ gridTemplateColumns: GRID, height: 32 }}>
+        <span className="truncate font-medium text-ink1">session</span>
+        <span className="text-right fig text-ink3">{fmt.count(sumCalls)}</span>
+        <span className="flex justify-end"><Tokens value={sumTokens} ink="ink3" /></span>
+        <CostBar kinds={sessionKinds} scale={kindsTotal(sessionKinds) ?? scale} tip={() => <CostTip kind="kinds" label="session" kinds={sessionKinds} parentName="the session" parentCost={sessionCost} />} />
+        <span className="flex items-center justify-end"><Money value={sumCost} weight={500} /></span>
+      </div>
+    </section>
+  )
+}
+
+function AgentLine({ agent, scale, sessionCost, onOpen }: { agent: AgentTotal; scale: number; sessionCost: number | null; onOpen: (() => void) | null }) {
+  const tokens = (agent.kinds.reread.tok ?? 0) + (agent.kinds.new.tok ?? 0) + (agent.kinds.wrote.tok ?? 0)
+  const name = agent.spawned_by === null ? 'main thread' : `${agent.name}${agent.agent_type !== null && agent.agent_type !== agent.name ? ` · ${agent.agent_type}` : ''}`
+  const row = (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Icon name={agent.spawned_by === null ? 'user-round' : 'bot'} tone="quiet" />
+        <span className="truncate text-ink1">{name}</span>
+      </span>
+      <span className="text-right fig text-ink3">{fmt.count(agent.calls)}</span>
+      <span className="flex justify-end"><Tokens value={tokens} ink="ink3" /></span>
+      <CostBar
+        kinds={agent.kinds}
+        scale={scale}
+        tip={() => <CostTip kind="kinds" label={name} sub={`${fmt.count(agent.calls)} calls`} kinds={agent.kinds} parentName="the session" parentCost={sessionCost} />}
+      />
+      <span className="flex items-center justify-end"><Money value={agent.cost_usd} weight={400} /></span>
+    </>
+  )
+  if (onOpen === null) {
+    return (
+      <div className="grid items-center gap-x-3 px-4" style={{ gridTemplateColumns: GRID, height: 32 }}>
+        {row}
+      </div>
+    )
+  }
+  return (
+    <button type="button" className="grid w-full cursor-pointer items-center gap-x-3 px-4 text-left transition-colors duration-150 hover:bg-l3" style={{ gridTemplateColumns: GRID, height: 32 }} onClick={onOpen} title={`Open ${name}`}>
+      {row}
+    </button>
+  )
+}
+
+/** Σ agent tokens; null when no agent carries kind tokens (QRY-43). */
+function tokTotalOf(agents: readonly AgentTotal[]): number | null {
+  let sum: number | null = null
+  for (const a of agents) {
+    let own: number | null = null
+    for (const k of KINDS) {
+      const tok = a.kinds[k.key].tok
+      if (tok !== null) own = (own ?? 0) + tok // FALLBACK-OK: QRY-43 (an agent with no kind tokens sums the ones it has)
+    }
+    if (own !== null) sum = (sum ?? 0) + own
+  }
+  return sum
+}

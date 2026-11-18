@@ -14,6 +14,7 @@ import { useElementWidth } from '../shared/useElementWidth'
 import {
   agentTails, axisCaption, barBox, gapFolds, SESSION_FOLD_MIN_MS, SESSION_FOLD_PX, turnSpan, TAIL_PX,
 } from '../shared/waterfall.logic'
+import { compactionTitle, compactionWay, tokK } from '../shared/costBar.logic'
 import { HarnessFold } from './HarnessFold'
 import { waterfallTemplate } from './sessionWaterfall.logic'
 import { WhenStack } from './TurnRow'
@@ -103,6 +104,18 @@ export function SessionWaterfall(p: WaterfallProps) {
     } else if (e.type === 'gap') {
       rows.push(<WfGapRow key={e.key} {...shared} entry={e} prevStartMs={prevStart} onOpen={() => p.onOpenGap(e.key)} />)
       prevStart = e.gap.start_ms
+    } else if (e.type === 'compaction') {
+      // T1161 (C2): on the time axis a compaction is a boundary, not a step — a muted marker row, no bar, nothing to open.
+      rows.push(
+        <div key={e.key} className="flex items-center gap-2 border-b border-rule-soft bg-l2 px-4 text-label text-ink3" style={{ height: ROW_H }}>
+          <Icon name="list-collapse" tone="quiet" />
+          <span className="shrink-0">{compactionTitle(e.row.trigger)}</span>
+          <span className="truncate">
+            context {tokK(e.row.pre_tokens)} → {tokK(e.row.post_tokens)} · {compactionWay(e.row.way)}
+          </span>
+        </div>,
+      )
+      prevStart = e.row.ts_ms ?? prevStart // FALLBACK-OK: QRY-30a (a compaction with no ts leaves the row above as the weekday reference)
     } else {
       rows.push(<HarnessFold key={e.key} rows={e.rows} tz={p.tz} columns={{ ids: ['when', 'kind', 'name', 'cost'], template }} />)
     }

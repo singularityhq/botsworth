@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { fixtures } from '../../api/__fixtures__'
 import type { TurnRow } from '../../api/types'
 import { gapKind } from '../shared/states'
-import { gap, turn } from './testRows'
+import { compactionRow, gap, turn } from './testRows'
 import {
   buildEntries, cursorStops, displayIx, foldCost, foldLabels, foldTitle, gapBarPct, initialCursor, kindsVary, listColumns, listHead,
   maxGap, maxMeasure, measureValue, moveCursor, orderItems, revealInBox, scrollTarget, tokensText, turnFlags, waitingShown, withinOneDay,
 } from './turnList.logic'
 
-const types = (items: ReturnType<typeof buildEntries>) => items.map((e) => (e.type === 'turn' ? `T${e.ix}` : e.type === 'gap' ? `gap:${gapKind(e.gap)}` : `fold:${e.rows.length}`))
+const types = (items: ReturnType<typeof buildEntries>) => items.map((e) => (e.type === 'turn' ? `T${e.ix}` : e.type === 'gap' ? `gap:${gapKind(e.gap)}` : e.type === 'fold' ? `fold:${e.rows.length}` : 'compaction'))
 
 describe('displayIx', () => {
   it('reads the number from T<n>', () => {
@@ -31,6 +31,30 @@ describe('buildEntries order (SES-36)', () => {
     const b = turn(2, { start_ms: 600_000, end_ms: 700_000 })
     const g = gap(100_000, 500_000)
     expect(types(buildEntries([a, b, g]))).toEqual(['T1', 'gap:you', 'T2'])
+  })
+
+  it('T1161: places a compaction row between the turns its boundary separates, in time order', () => {
+    const a = turn(1)
+    const b = turn(2, { start_ms: 2_000_000, end_ms: 2_100_000 })
+    const c = compactionRow(1_500_000)
+    expect(types(buildEntries([b, c, a]))).toEqual(['T1', 'compaction', 'T2'])
+  })
+
+  it('T1161: a compaction is never a cursor stop, and a search drops it', () => {
+    const a = turn(1)
+    const b = turn(2, { start_ms: 2_000_000, end_ms: 2_100_000 })
+    const c = compactionRow(1_500_000)
+    const entries = buildEntries([a, c, b])
+    expect(cursorStops(entries).map((e) => e.ix)).toEqual([1, 2])
+    expect(types(buildEntries([a, c, b], { kept: new Set([a.turn]), range: null }))).toEqual(['T1'])
+  })
+
+  it('T1161: a range keeps a compaction that falls inside it', () => {
+    const a = turn(1)
+    const b = turn(2, { start_ms: 2_000_000, end_ms: 2_100_000 })
+    const c = compactionRow(1_500_000)
+    const inside = types(buildEntries([a, c, b], { kept: null, range: { start_ms: 1_200_000, end_ms: 1_800_000 } }))
+    expect(inside).toEqual(['compaction'])
   })
 
   it('a gap before a harness fold sits above the fold', () => {

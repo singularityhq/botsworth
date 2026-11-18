@@ -1,4 +1,4 @@
-import type { GapRow, TurnRow } from '../../api/types'
+import type { CompactionRow, GapRow, TurnRow } from '../../api/types'
 
 // Builders for tests: a TurnRow or GapRow with sensible defaults. Test-only; the product never imports this file.
 const NO_SPLIT = { parts: [] }
@@ -17,5 +17,13 @@ export function turn(n: number | null, o: Partial<TurnRow> = {}): TurnRow {
 export function gap(start: number, dur: number, o: Partial<GapRow> = {}): GapRow {
   return {
     type: 'gap', id: `gap-${start}`, start_ms: start, end_ms: start + dur, dur_ms: dur, state: 'you', substate: 'reply', turn: null, next_turn: null, running: [], ...o,
+  }
+}
+
+/** T1161 (QRY-30a): a compaction between turns, `note` way with a 0 estimate by default. */
+export function compactionRow(start: number, o: Partial<CompactionRow> = {}): CompactionRow {
+  return {
+    type: 'compaction', id: `s/event/compaction/${start}`, trigger: 'manual', pre_tokens: 223_953, post_tokens: 1994, duration_ms: 487,
+    ts_ms: start, way: 'note', cost_est_usd: 0, read_before: 221_593, read_after: 17_086, write_after: 6699, ...o,
   }
 }

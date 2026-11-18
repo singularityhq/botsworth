@@ -332,9 +332,8 @@ export interface GapRow extends Stretch {
 
 export interface TurnList {
   freshness: Freshness
-  // T1161: the wire also carries `CompactionRow` between turns (interfaces.md API-21);
-  // G3 widens this union when it renders them
-  items: (TurnRow | GapRow)[]
+  // T1161: compaction rows sit between turns (API-21, QRY-30a); never in a total
+  items: (TurnRow | GapRow | CompactionRow)[]
 }
 
 export type FindKind = 'biggest' | 'waits' | 'failures' | 'skills' | 'agents' | 'search'
@@ -465,9 +464,8 @@ export interface AgentRow extends Money {
   kinds: Kinds
 }
 
-// T1161: the wire also carries `CompactionRow` between a turn's calls (interfaces.md API-22);
-// G3 widens this union when it renders them
-export type AnyRow = CallRow | ToolRow | AgentRow | GapRow
+// T1161: compaction rows sit between a turn's calls (API-22) and between turns (API-21), and are never in a total
+export type AnyRow = CallRow | ToolRow | AgentRow | GapRow | CompactionRow
 
 export interface TurnRows {
   freshness: Freshness

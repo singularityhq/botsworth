@@ -3,6 +3,7 @@ import type { Bars } from '../../state/url'
 import { EmptyState } from '../../ui/EmptyState'
 import { Icon } from '../../ui/Icon'
 import { SkeletonRows } from '../../ui/Skeleton'
+import { CompactionRowView } from './CompactionRow'
 import { GapRowView } from './GapRow'
 import { HarnessFold } from './HarnessFold'
 import { TurnRowView } from './TurnRow'
@@ -20,8 +21,9 @@ interface TurnListProps {
   singleDay: boolean
   bars: Bars
   find: string
+  /** T1161: the session's cost — the parent of every turn row's share line. */
+  sessionCost: number | null
   search: FindResult | undefined
-  /** The session has numbered turns at all (SES-83); false shows the "no turns with a message" state. */
   hasNumbered: boolean
   range: boolean
   cursor: string | null
@@ -102,7 +104,7 @@ export function TurnList(p: TurnListProps) {
       if (e.type === 'turn') {
         rows.push(
           <TurnRowView
-            key={e.key} {...shared} entry={e} prevStartMs={prevStart} showKind={showKind} bars={p.bars} max={max}
+            key={e.key} {...shared} entry={e} prevStartMs={prevStart} showKind={showKind} bars={p.bars} max={max} sessionCost={p.sessionCost}
             searchCount={p.find === '' ? null : matchCount(p.search, e.row.turn)} find={p.find}
             open={p.openKey === e.key} cursor={p.cursor === e.key} onOpen={() => p.onOpenTurn(e.key)}
           />,
@@ -111,6 +113,9 @@ export function TurnList(p: TurnListProps) {
       } else if (e.type === 'gap') {
         rows.push(<GapRowView key={e.key} {...shared} entry={e} prevStartMs={prevStart} maxMs={maxGapMs} onOpen={() => p.onOpenGap(e.key)} />)
         prevStart = e.gap.start_ms
+      } else if (e.type === 'compaction') {
+        rows.push(<CompactionRowView key={e.key} {...shared} entry={e} prevStartMs={prevStart} maxCost={p.bars === 'cost' ? max : 0} />)
+        prevStart = e.row.ts_ms ?? prevStart // FALLBACK-OK: QRY-30a (a compaction with no ts leaves the row above as the weekday reference)
       } else {
         rows.push(<HarnessFold key={e.key} rows={e.rows} tz={p.tz} columns={cols} />)
       }

@@ -75,11 +75,19 @@ const PATTERNS: readonly { chip: 'grid' | 'message' | 'task' | 'restart' | 'plug
 export interface TurnTitle {
   /** The muted source chip: who or what started the turn. */
   chip: string
-  /** The gist; the raw text (first sentence) when no pattern matched. */
+  /** The gist; the raw text when no pattern matched. */
   gist: string
 }
 
-/** N1: a turn's title from its label. No match keeps the raw text (first sentence) with the `you` chip. */
+/** No match keeps the raw text, clipped at a word boundary when the label is long. */
+function clipRaw(s: string, max = 110): string {
+  if (s.length <= max) return s
+  const words = s.slice(0, max)
+  const sp = words.lastIndexOf(' ')
+  return `${sp === -1 ? words : words.slice(0, sp)}…`
+}
+
+/** N1: a turn's title from its label. No match keeps the raw text with the `you` chip. */
 export function parseTurnTitle(label: string): TurnTitle {
   for (const p of PATTERNS) {
     const m = p.regex.exec(label)
@@ -88,5 +96,5 @@ export function parseTurnTitle(label: string): TurnTitle {
     if (p.chip === 'plugin' && !/^(?:The mc-[a-z]+ plugin sent a message:\s*)?\[mc-[a-z-]+\]/.test(label)) continue
     return { chip: p.chip, gist: p.of(m) }
   }
-  return { chip: 'you', gist: firstSentence(label) }
+  return { chip: 'you', gist: clipRaw(label) }
 }

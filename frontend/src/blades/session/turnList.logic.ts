@@ -1,4 +1,4 @@
-import type { GapRow, TurnRow } from '../../api/types'
+import type { CompactionRow, GapRow, TurnRow } from '../../api/types'
 import { fmt } from '../../lib/format'
 import type { Bars, MsRange } from '../../state/url'
 import { GAP_MIN_MS, gapReason, gapState, kindOf, type StateKey } from '../shared/states'
@@ -11,10 +11,14 @@ import { localDay } from '../../ui/tz'
 
 export type NumberedTurn = TurnRow & { display_id: string }
 
+/** T1161 (C2): a compaction row between turns (QRY-30a); never in a total, never a cursor stop. */
+export type CompactionEntry = { type: 'compaction'; key: string; row: CompactionRow }
+
 export type ListEntry =
   | { type: 'turn'; key: string; row: NumberedTurn; ix: number }
   | { type: 'gap'; key: string; gap: GapRow; state: StateKey; reason: string; turnIx: number | null }
   | { type: 'fold'; key: string; rows: TurnRow[] }
+  | CompactionEntry
 
 export type TurnEntry = Extract<ListEntry, { type: 'turn' }>
 
@@ -28,7 +32,7 @@ export function isNumbered(r: TurnRow): r is NumberedTurn {
   return r.kind !== 'harness' && r.display_id !== null
 }
 
-type Item = TurnRow | GapRow
+type Item = TurnRow | GapRow | CompactionRow
 
 /**
  * Time order (SES-36). An item with no start (S2 §5) sorts by `seq`: it takes the position of the item before it in the
@@ -37,7 +41,8 @@ type Item = TurnRow | GapRow
 export function orderItems(items: readonly Item[]): Item[] {
   let carry = Number.NEGATIVE_INFINITY
   const keyed = items.map((it, seq) => {
-    if (it.start_ms !== null) carry = it.start_ms
+    const start = it.type === 'compaction' ? it.ts_ms : it.start_ms // FALLBACK-OK: QRY-30a (a compaction's ts sits between turns; null keeps it after the item above)
+    if (start !== null) carry = start
     return { it, key: carry, seq }
   })
   keyed.sort((a, b) => a.key - b.key || a.seq - b.seq)
@@ -79,6 +84,9 @@ export function buildEntries(items: readonly Item[], filter: ListFilter = NO_FIL
       if (it.state === 'agents' || it.dur_ms < GAP_MIN_MS) continue
       const reason = gapReason(it, { firstTurnIsHuman })
       out.push({ type: 'gap', key: it.id, gap: it, state: gapState(it), reason, turnIx: it.turn === null ? null : (ixByTurn.get(it.turn) ?? null) }) // FALLBACK-OK: SES-37 (a stretch attached to no numbered turn has no turn to open)
+    } else if (it.type === 'compaction') {
+      flush()
+      out.push({ type: 'compaction', key: it.id, row: it })
     } else if (isNumbered(it)) {
       flush()
       const ix = displayIx(it.display_id)
@@ -102,6 +110,7 @@ function applyFilter(entries: ListEntry[], { kept, range }: ListFilter): ListEnt
     if (kept) return false // "Turns with “x”" lists matching turns only
     if (!range) return true
     if (e.type === 'gap') return overlaps(e.gap.start_ms, e.gap.end_ms, range)
+    if (e.type === 'compaction') return e.row.ts_ms !== null && e.row.ts_ms >= range.start_ms && e.row.ts_ms < range.end_ms
     return e.rows.some((r) => r.start_ms !== null && r.start_ms >= range.start_ms && r.start_ms < range.end_ms)
   })
 }

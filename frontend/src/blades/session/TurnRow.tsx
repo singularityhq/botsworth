@@ -7,6 +7,10 @@ import { FigureCell } from '../../ui/Row'
 import { Tooltip } from '../../ui/Tooltip'
 import { weekdayLabel } from '../../ui/row.logic'
 import type { Bars } from '../../state/url'
+import { fmt } from '../../lib/format'
+import { parseTurnTitle } from '../../lib/turnTitle'
+import { CostBar } from '../shared/CostBar'
+import { CostTip } from '../shared/CostTip'
 import { plural, kindOf } from '../shared/states'
 import {
   GRID_GAP, GRID_PAD, measureValue, tokensText, turnFlags, waitingShown, type ColumnId, type Flag, type TurnEntry,
@@ -88,6 +92,8 @@ interface TurnRowProps extends RowShared {
   showKind: boolean
   bars: Bars
   max: number
+  /** T1161: the session's cost — the parent of every turn row's share line. */
+  sessionCost: number | null
   searchCount: number | null
   find: string
   open: boolean
@@ -96,11 +102,25 @@ interface TurnRowProps extends RowShared {
 }
 
 /** SES-34: one numbered turn. */
-export function TurnRowView({ entry, prevStartMs, showKind, bars, max, searchCount, find, open, cursor, onOpen, tz, singleDay, columns }: TurnRowProps) {
+export function TurnRowView({ entry, prevStartMs, showKind, bars, max, sessionCost, searchCount, find, open, cursor, onOpen, tz, singleDay, columns }: TurnRowProps) {
   const r = entry.row
   const kind = kindOf(r.kind, r.origin, r.label)
   const has = (id: ColumnId) => columns.ids.includes(id)
   const wait = waitingShown(r.waiting_ms)
+  const title = parseTurnTitle(r.label)
+  // T1161: the cost bar (S-b, against the largest visible turn) with its H1 tooltip; other measures keep their bar.
+  const barCell =
+    bars === 'cost' ? (
+      <CostBar
+        kinds={r.kinds}
+        scale={max}
+        tip={() => (
+          <CostTip kind="kinds" label={`Turn ${entry.ix}`} sub={`${fmt.count(r.n_llm_calls)} calls`} kinds={r.kinds} parentName="the session" parentCost={sessionCost} />
+        )}
+      />
+    ) : (
+      <MeasureBar value={measureValue(r, bars)} max={max} bars={bars} />
+    )
   return (
     <Row
       columns={columns.template}
@@ -119,13 +139,15 @@ export function TurnRowView({ entry, prevStartMs, showKind, bars, max, searchCou
         <span className="fig min-w-5 shrink-0 text-right text-ink3">{entry.ix}</span>
         <span
           title={r.label}
-          className={`truncate group-data-[open=true]/row:text-struct ${kind.lead ? 'font-medium text-ink1' : 'font-normal text-ink2'}`}
+          className={`flex min-w-0 items-baseline gap-1.5 truncate group-data-[open=true]/row:text-struct ${kind.lead ? 'font-medium text-ink1' : 'font-normal text-ink2'}`}
         >
-          {r.label}
+          {/* T1161 (N1): the source chip + gist; the raw label stays on the hover title. */}
+          <span className="inline-flex h-[18px] shrink-0 items-center rounded-chip border border-rule px-1.5 text-label text-ink3">{title.chip}</span>
+          <span className="truncate">{title.gist}</span>
         </span>
       </span>
       {has('flags') ? <Flags flags={turnFlags(r, searchCount)} find={find} /> : null}
-      {has('bar') ? <MeasureBar value={measureValue(r, bars)} max={max} bars={bars} /> : null}
+      {has('bar') ? barCell : null}
       {has('cost') ? (
         <FigureCell>
           <Money value={r.cost_usd} lowerBound={r.cost_lower_bound} nUnpriced={r.n_unpriced} weight={400} />

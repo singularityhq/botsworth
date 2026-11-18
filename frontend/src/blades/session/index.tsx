@@ -23,6 +23,7 @@ import { useStatus } from '../shared/statusCtx'
 import { sessionStatus } from '../shared/statusBar.logic'
 import { useFinders } from '../shared/useFinders'
 import { useToast } from '../shared/useToast'
+import { AgentsSection } from './AgentsSection'
 import { FinderLine } from './FinderLine'
 import { OverTime } from './OverTime'
 import { rangeCost } from '../shared/histogram.logic'
@@ -331,6 +332,11 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
 
   const numbered = cursorStops(all).length > 0
   const gaps = items.filter((i): i is GapRowWire => i.type === 'gap')
+  // T1161 (A3, QRY-29a): the Agents section above the turn list — the main thread first, then each engagement.
+  const agentsBlock =
+    detail.data && detail.data.agents.length > 1 ? (
+      <AgentsSection agents={detail.data.agents} sessionKinds={detail.data.kinds} sessionCost={s?.cost.cost_usd ?? null} onOpenAgent={(op) => nav.openAgent(null, op)} />
+    ) : null
   // SES-29: the open turn's start is the cursor line of the histogram.
   const openStart = openKey === null ? null : (cursorStops(all).find((e) => e.key === openKey)?.row.start_ms ?? null) // FALLBACK-OK: SES-85 (an open turn with no start draws no cursor line)
   const singleDay = s ? withinOneDay(s.start_ms, s.end_ms, tz) : true
@@ -447,25 +453,29 @@ export function SessionBlade({ width, compact }: { width: number; compact: boole
       ) : search.error ? (
         <ErrorCard noun="search results" message={search.error.message} onRetry={search.retry} />
       ) : (
-        (waterfall ?? (
-          <TurnList
-            entries={entries}
-            loading={listLoading || searchLoading}
-            width={width}
-            tz={tz}
-            singleDay={singleDay}
-            bars={url.bars}
-            find={searching ? url.find : ''}
-            search={search.data}
-            hasNumbered={numbered}
-            range={url.range !== null}
-            cursor={cursor}
-            openKey={openKey}
-            onOpenTurn={openTurnKey}
-            onOpenGap={openGap}
-            onClearRange={() => nav.replace({ range: null })}
-          />
-        ))
+        <>
+          {agentsBlock}
+          {waterfall ?? (
+            <TurnList
+              entries={entries}
+              loading={listLoading || searchLoading}
+              width={width}
+              tz={tz}
+              singleDay={singleDay}
+              bars={url.bars}
+              sessionCost={s?.cost.cost_usd ?? null}
+              find={searching ? url.find : ''}
+              search={search.data}
+              hasNumbered={numbered}
+              range={url.range !== null}
+              cursor={cursor}
+              openKey={openKey}
+              onOpenTurn={openTurnKey}
+              onOpenGap={openGap}
+              onClearRange={() => nav.replace({ range: null })}
+            />
+          )}
+        </>
       )}
       {toastNode}
       <KeysOverlay open={keysOpen} onClose={() => setKeysOpen(false)} />

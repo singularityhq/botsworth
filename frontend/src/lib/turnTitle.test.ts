@@ -46,11 +46,11 @@ describe('T1161 turn titles (N1): the pattern table', () => {
 })
 
 describe('T1161 turn titles (N1): no match keeps the raw text', () => {
-  it('keeps the first sentence of a typed ask with the you chip', () => {
+  it('keeps a typed ask whole with the you chip', () => {
     expect(parseTurnTitle('viel passowrd')).toEqual({ chip: 'you', gist: 'viel passowrd' })
     expect(parseTurnTitle('the app is open, but locked - I need to check the state. Then continue.')).toEqual({
       chip: 'you',
-      gist: 'the app is open, but locked - I need to check the state.',
+      gist: 'the app is open, but locked - I need to check the state. Then continue.',
     })
   })
 
