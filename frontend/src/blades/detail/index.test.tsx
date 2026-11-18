@@ -277,68 +277,79 @@ describe('model call (DET-10 to DET-13, DET-70)', () => {
     expect(ui.getByText('No price for mystery-1. This call is not in the cost totals.')).toBeTruthy()
   })
 
-  it('draws a cost bar with a tooltip on hover and focus, and swatches on the cost line', async () => {
+  it('breaks the cost into re-read, new and wrote, each with its named parts and the formula behind a $', async () => {
     const detail = callDetail(C1, (DETAILS[C1.id] as CallDetail).sections, {
-      cost_usd: 0.2,
-      cost_in_usd: 0.02,
-      cost_out_usd: 0.05,
-      cost_cache_read_usd: 0.03,
-      cost_cache_write_usd: 0.1,
-      tok: {
-        in: 2, cache_read: 1000, cache_write: 21_312, cache_write_5m: 0, cache_write_1h: 21_312,
-        out: 219, reasoning: null, total: 22_533,
+      cost_usd: 0.175084,
+      tok: { in: 2, cache_read: 1000, cache_write: 21312, cache_write_5m: 0, cache_write_1h: 21312, out: 219, reasoning: null, total: 22_533 },
+      cost_kinds: {
+        reread: { tok: 1000, usd: 0.0002, rate_usd_per_mtok: 0.2, items: [{ label_key: 'reread', tok: 1000, usd: 0.0002, estimated: false }] },
+        new: {
+          tok: 21_314, usd: 0.170504, rate_usd_per_mtok: 8,
+          items: [
+            { label_key: 'input', tok: 2, usd: 0.000008, estimated: false },
+            { label_key: 'remainder', tok: 21_312, usd: 0.170496, estimated: true },
+          ],
+        },
+        wrote: {
+          tok: 219, usd: 0.00438, rate_usd_per_mtok: 20,
+          items: [
+            { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false },
+            { label_key: 'tool_request', tok: 200, usd: 0.004, estimated: true, op: T1.id },
+          ],
+        },
       },
     })
     serve({ details: { ...DETAILS, [C1.id]: detail } })
     mount(`t=1&step=${encodeURIComponent(C1.id)}`)
-    const bar = await ui.findByRole('img', { name: 'Cost by part' })
-    const segs = within(bar).getAllByRole('img')
-    expect(segs).toHaveLength(4)
-    expect(segs.map((s) => s.getAttribute('aria-label'))).toEqual([
-      'in · 2 tokens · $0.02 · 10%',
-      'out · 219 tokens · $0.05 · 25%',
-      'cache read · 1k tokens · $0.03 · 15%',
-      'cache write · 21.3k tokens (1 h 21.3k) · $0.10 · 50%',
-    ])
-    expect(segs.map((s) => s.style.background)).toEqual([
-      'var(--cost-part-in)', 'var(--cost-part-out)', 'var(--cost-part-cache-read)', 'var(--cost-part-cache-write)',
-    ])
-    fireEvent.pointerEnter(segs[3])
-    const hovered = await screen.findByRole('tooltip')
-    expect(hovered.textContent).toContain('cache write')
-    expect(hovered.textContent).toContain('21.3k tokens (1 h 21.3k)')
-    expect(hovered.textContent).toContain('$0.10')
-    expect(hovered.textContent).toContain('50%')
-    fireEvent.pointerLeave(segs[3])
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
-    fireEvent.focus(segs[1])
-    const focused = await screen.findByRole('tooltip')
-    expect(focused.textContent).toContain('out')
-    expect(focused.textContent).toContain('219 tokens')
-    expect(focused.textContent).toContain('$0.05')
-    expect(focused.textContent).toContain('25%')
-    const line = Array.from(document.querySelectorAll('[data-detail] p')).find((p) => p.textContent?.includes('$0.03'))!
-    expect(line.querySelectorAll('i[aria-hidden="true"]')).toHaveLength(4)
+    const groups = await ui.findByRole('region', { name: 'Cost by part' })
+    for (const name of ['re-read', 'new', 'wrote']) expect(within(groups).getByText(name)).toBeTruthy()
+    expect(within(groups).getByText('$0.175084')).toBeTruthy()
+    // Each estimated part carries one ≈ before its $; the exact parts carry none.
+    expect(within(groups).getAllByText('≈')).toHaveLength(2)
+    expect(within(groups).getByRole('button', { name: 'Everything else: how this number was made' }).textContent).toBe('≈$0.170496')
+    expect(within(groups).getByText('$0.000380')).toBeTruthy()
+
+    // An exact part: the formula and the raw record.
+    fireEvent.click(within(groups).getByRole('button', { name: 'Thinking: how this number was made' }))
+    expect(within(groups).getByText('19 × $20 per M = $0.000380')).toBeTruthy()
+    expect(within(groups).getByText('src://said1')).toBeTruthy()
+
+    // An estimated part: the formula and how it was estimated, never the raw record.
+    fireEvent.click(within(groups).getByRole('button', { name: 'Everything else: how this number was made' }))
+    expect(within(groups).getByText('21,312 × $8 per M = $0.170496')).toBeTruthy()
+    expect(within(groups).getByText('estimated from characters of the log text')).toBeTruthy()
+    expect(within(groups).queryByText('19 × $20 per M = $0.000380')).toBeNull()
   })
 
-  it('does not draw a $0 part, or a bar when no part has dollars', async () => {
+  it('opens a tool part at its tool row, and marks the first call after a compaction', async () => {
     const detail = callDetail(C1, (DETAILS[C1.id] as CallDetail).sections, {
-      cost_usd: 0.15, cost_in_usd: 0.05, cost_out_usd: 0, cost_cache_read_usd: null, cost_cache_write_usd: 0.1,
+      cost_usd: 0.00438,
+      after_compaction: true,
+      cost_kinds: {
+        reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+        new: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+        wrote: {
+          tok: 200, usd: 0.004, rate_usd_per_mtok: 20,
+          items: [
+            { label_key: 'thinking', tok: 19, usd: 0.00038, estimated: false },
+            { label_key: 'tool_request', tok: 200, usd: 0.004, estimated: true, op: T1.id },
+          ],
+        },
+      },
     })
     serve({ details: { ...DETAILS, [C1.id]: detail } })
     mount(`t=1&step=${encodeURIComponent(C1.id)}`)
-    const segs = within(await ui.findByRole('img', { name: 'Cost by part' })).getAllByRole('img')
-    expect(segs.map((s) => s.getAttribute('aria-label'))).toEqual([
-      'in · 120 tokens · $0.05 · 33%',
-      'cache write · $0.10 · 67%',
-    ])
+    const groups = await ui.findByRole('region', { name: 'Cost by part' })
+    expect(within(groups).getByText(/fresh cache after compaction/)).toBeTruthy()
+    fireEvent.click(within(groups).getByRole('button', { name: 'Tool request · npm test' }))
+    expect(params().get('step')).toBe(T1.id)
   })
 
-  it('draws no bar while the cost parts are unknown', async () => {
+  it('draws no groups when the provider reports only a total (omp)', async () => {
     serve()
     mount(`t=1&step=${encodeURIComponent(C2.id)}`)
     await ui.findByText('No price')
-    expect(ui.queryByRole('img', { name: 'Cost by part' })).toBeNull()
+    expect(ui.queryByRole('region', { name: 'Cost by part' })).toBeNull()
   })
 
   it('a failed detail request shows "Couldn\'t load details" with Retry; the hero stays', async () => {

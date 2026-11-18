@@ -111,68 +111,12 @@ export function contextTokensLine(tokens: number | null): string | null {
   return tokens === null ? null : `context ${fmt.tokens(tokens)} tokens`
 }
 
-export interface CostSplitPart {
-  label: string
-  usd: number
-}
-
-/** T1148: the priced parts of the call, in cost order; a part the store did not price is left out. */
-export function costSplitLine(
-  c: Pick<CallDetail, 'cost_in_usd' | 'cost_out_usd' | 'cost_cache_read_usd' | 'cost_cache_write_usd'>,
-): CostSplitPart[] {
-  const all: [string, number | null][] = [
-    ['in', c.cost_in_usd], ['out', c.cost_out_usd], ['cache read', c.cost_cache_read_usd], ['cache write', c.cost_cache_write_usd],
-  ]
-  return all.flatMap(([label, usd]) => (usd === null ? [] : [{ label, usd }]))
-}
-
 /** T1148: "(5 m X · 1 h Y)" when a cache-write tier wrote tokens; a null or empty tier is left out. */
 export function cacheWriteTiers(tok: Pick<CallRow['tok'], 'cache_write_5m' | 'cache_write_1h'>): string | null {
   const parts: string[] = []
   if (tok.cache_write_5m !== null && tok.cache_write_5m > 0) parts.push(`5 m ${fmt.tokens(tok.cache_write_5m)}`)
   if (tok.cache_write_1h !== null && tok.cache_write_1h > 0) parts.push(`1 h ${fmt.tokens(tok.cache_write_1h)}`)
   return parts.length > 0 ? `(${parts.join(' · ')})` : null
-}
-
-/** T1159: one drawn segment per priced cost part. The bar's width is the part's dollars (not its tokens). */
-export interface CostPartSegment {
-  key: 'in' | 'out' | 'cache read' | 'cache write'
-  label: string
-  usd: number
-  tokens: number | null
-  tiers: string | null
-  /** Tokens and cache-write tiers; null when neither is known. */
-  tokenText: string | null
-  percent: string
-  /** The plain-text form of the tooltip, used as the segment's focus label. */
-  title: string
-}
-
-/** T1159: one decimal below 10 %, an integer at or above it. */
-function costPartPercent(usd: number, whole: number): string {
-  const pct = (usd / whole) * 100
-  return pct < 10 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`
-}
-
-/** T1159: fixed order in, out, cache read, cache write; null and $0 parts are not drawn. */
-export function costPartSegments(
-  c: Pick<CallDetail, 'cost_usd' | 'cost_in_usd' | 'cost_out_usd' | 'cost_cache_read_usd' | 'cost_cache_write_usd' | 'tok'>,
-): CostPartSegment[] {
-  const all: [CostPartSegment['key'], number | null, number | null][] = [
-    ['in', c.cost_in_usd, c.tok.in], ['out', c.cost_out_usd, c.tok.out],
-    ['cache read', c.cost_cache_read_usd, c.tok.cache_read], ['cache write', c.cost_cache_write_usd, c.tok.cache_write],
-  ]
-  const drawn = all.flatMap(([key, usd, tokens]) => (usd === null || usd === 0 ? [] : [{
-    key, label: key, usd, tokens, tiers: key === 'cache write' ? cacheWriteTiers(c.tok) : null,
-  }]))
-  const sum = drawn.reduce((n, p) => n + p.usd, 0)
-  const whole = c.cost_usd !== null && c.cost_usd > 0 ? c.cost_usd : sum // FALLBACK-OK: T1159 (cost_usd may be null; the drawn parts are then the whole)
-  return drawn.map((p) => {
-    const percent = costPartPercent(p.usd, whole)
-    const tokenText = p.tokens === null ? p.tiers : `${fmt.tokens(p.tokens)} tokens${p.tiers ? ` ${p.tiers}` : ''}`
-    const title = [p.label, ...(tokenText ? [tokenText] : []), fmt.money(p.usd), percent].join(' · ')
-    return { ...p, tokenText, percent, title }
-  })
 }
 
 /** DET-11 (DM-47): output tokens per second of model time; "N tok/s out" only when both are above 0. The server's figure stands when it has one. */
