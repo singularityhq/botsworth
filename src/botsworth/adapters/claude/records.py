@@ -15,7 +15,7 @@ GUARANTEES:
   `cache_write_tok` = the flat `cache_creation_input_tokens`; the 5m/1h tiers
   from `cache_creation`, or None for both when the tiers are absent or both
   zero while the flat total is positive (the Pricer then prices the flat
-  total at the 5m rate); `reasoning_tok` from `thinking_tokens` (inside
+  total at the 5m rate); `reasoning_tok` from `usage.output_tokens_details.thinking_tokens` (inside
   `out_tok`); `context_tokens` = in + cache_read + cache_write.
 - `ts_ms` converts an ISO timestamp to integer epoch ms (None for none).
 - The record-type set is closed (D60): `HANDLED` is what the adapter models, `IGNORED`
@@ -233,6 +233,7 @@ def tokens(usage: dict[str, Any]) -> dict[str, int | None]:
         if t5 == 0 and t1 == 0 and flat:
             t5 = t1 = None  # tiers say nothing about a positive flat total: priced flat at 5m (§4.7)
     n_in = usage.get("input_tokens") or 0
+    details = usage.get("output_tokens_details")
     n_read = usage.get("cache_read_input_tokens") or 0
     return {
         "in_tok": n_in,
@@ -241,6 +242,6 @@ def tokens(usage: dict[str, Any]) -> dict[str, int | None]:
         "cache_write_tok": flat,
         "cache_write_5m_tok": t5,
         "cache_write_1h_tok": t1,
-        "reasoning_tok": usage.get("thinking_tokens"),
+        "reasoning_tok": details.get("thinking_tokens") if isinstance(details, dict) else None,
         "context_tokens": n_in + n_read + flat,
     }

@@ -17,6 +17,9 @@ GUARANTEES:
 - D55 fields (tool_call only): `Op.bg_end_ms` (DM-41), `Op.tests_passed`/`tests_failed` (DM-29, counts only).
   `Op.effect` (DM-28, enum `Effect`) is set by adapters on tool_calls; the store also writes it on llm_calls
   (`join_effects`). `EventKind.NOTICE` is the DM-41 task notice.
+- T1161 size fields (`Op.out_text_chars`/`out_tool_chars`/`new_chars` on llm_calls, `Op.input_chars`/
+  `result_chars` on tool_calls): character counts for the cost estimates, filled by the Claude adapter
+  only; codex and omp leave them None.
 - `Bundle` is one session's records in file order plus reader counters.
 EXPECTS: callers construct records with keyword arguments.
 FAILURE BEHAVIOR: none here; validation lives in `botsworth.stream`.
@@ -299,6 +302,11 @@ class Op:
     is_error: bool | None = None
     interrupted: bool | None = None
     result_bytes: int | None = None
+    out_text_chars: int | None = None  # T1161 llm_call (claude): chars of its text blocks
+    out_tool_chars: int | None = None  # T1161 llm_call (claude): chars of its tool_use blocks
+    new_chars: int | None = None  # T1161 llm_call (claude): chars entered since the previous call
+    input_chars: int | None = None  # T1161 tool_call (claude): chars of its tool_use block
+    result_chars: int | None = None  # T1161 tool_call (claude): result chars; a Skill adds its body
     role: str | None = None
     label: str | None = None
     args_json: str | None = None

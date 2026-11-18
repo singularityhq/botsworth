@@ -38,6 +38,9 @@ GUARANTEES:
   `permissionDecision.source` starts with `user`, or the result text starts with "The user doesn't want to
   proceed"; else None (a `config` source, or an unseen source value, leaves it None). Only the category is
   stored, never the result text (D39).
+- T1161 sizes: every leaf carries its estimate sizes (`sizes.measure` of its transcript):
+  an llm_call `out_text_chars`/`out_tool_chars`/`new_chars`, a tool_call `input_chars`/
+  `result_chars`. Counts over the raw records only, never stored text (D39).
 - `sends` lists every Agent/Task/SendMessage call with the hash of its
   message body and the result's `agentId`, for engagement linking.
 EXPECTS: `turn_of` covers every line (tree.build).
@@ -55,7 +58,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from botsworth.adapters.claude import notices, records
+from botsworth.adapters.claude import notices, records, sizes
 from botsworth.adapters.claude.records import Line, message, ts_ms
 from botsworth.adapters.claude.tree import ACCOUNT, PROVIDER, Ctx, Send, Tree
 from botsworth.adapters.common.commands import command_key, command_norm, count_tests
@@ -220,7 +223,14 @@ def _leaf(ctx: Ctx, t_index: int, kind: Kind, key: str, parent: str, src: str, *
 
 
 def _llm_call(
-    ctx: Ctx, tree: Tree, pricer: Pricer, ti: int, rid: str, group: list[tuple[int, Line]], owner: int
+    ctx: Ctx,
+    tree: Tree,
+    pricer: Pricer,
+    ti: int,
+    rid: str,
+    group: list[tuple[int, Line]],
+    owner: int,
+    cs: sizes.CallSizes,
 ) -> Call | None:
     t = ctx.transcripts[ti]
     picked = records.select_final([line.rec for _, line in group])
@@ -275,6 +285,9 @@ def _llm_call(
         model=model,
         role=Role.MAIN,
         label=model,
+        out_text_chars=cs.out_text_chars,
+        out_tool_chars=cs.out_tool_chars,
+        new_chars=cs.new_chars,
     )
     if tok:
         for name, value in tok.items():
@@ -302,6 +315,7 @@ def _tool_call(
     result,
     owner: int,
     found: dict[str, notices.Notice],
+    ts: sizes.ToolSizes,
 ) -> ToolUse:
     t = ctx.transcripts[ti]
     line, bi, block = use
@@ -369,6 +383,8 @@ def _tool_call(
         interrupted=outcome == "interrupted",
         user_wait=user_wait(name, result),
         result_bytes=_result_bytes(rblock) if rblock is not None else None,
+        input_chars=ts.input_chars,
+        result_chars=ts.result_chars,
     )
     return ToolUse(op, name, inp, ti, line, bi, result, duplicate)
 
@@ -395,8 +411,9 @@ def build(ctx: Ctx, tree: Tree, pricer: Pricer) -> Leaves:
                 for _, b in _blocks(r):
                     if b.get("type") == "tool_result":
                         results.setdefault(b.get("tool_use_id"), (line, b))
+        sz = sizes.measure(t.lines)
         for rid, group in groups.items():
-            call = _llm_call(ctx, tree, pricer, ti, rid, group, rid_owner[rid])
+            call = _llm_call(ctx, tree, pricer, ti, rid, group, rid_owner[rid], sz.calls[rid])
             if call is None:
                 out.stats["synthetic_groups_dropped"] += 1
                 continue
@@ -409,7 +426,14 @@ def build(ctx: Ctx, tree: Tree, pricer: Pricer) -> Leaves:
                 out.stats["tool_without_llm"] += 1
                 continue
             use = _tool_call(
-                ctx, ti, call_op, (line, bi, block), results.get(tuid), tool_owner[tuid], out.notices[ti]
+                ctx,
+                ti,
+                call_op,
+                (line, bi, block),
+                results.get(tuid),
+                tool_owner[tuid],
+                out.notices[ti],
+                sz.tools[tuid],
             )
             out.tools.append(use)
             out.ops.append(use.op)

@@ -497,7 +497,7 @@ def schema_ok(db: Path) -> tuple[bool, str]:
     except sqlite3.DatabaseError:
         version = None
     conn.close()
-    return version == "13", f"store {db} has schema {version}, bench-api needs 13"
+    return version == "14", f"store {db} has schema {version}, bench-api needs 14"
 
 
 def index_report(db: Path) -> dict[str, bool]:

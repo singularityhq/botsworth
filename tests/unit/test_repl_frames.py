@@ -260,7 +260,7 @@ def test_a_store_of_another_schema_version_is_a_schema_mismatch(repl_db, tmp_pat
     con.execute("UPDATE meta SET value = '12' WHERE key = 'schema_version'")
     con.commit()
     con.close()
-    with pytest.raises(SchemaMismatch, match="store schema 12, botsworth needs 13"):
+    with pytest.raises(SchemaMismatch, match="store schema 12, botsworth needs 14"):
         frames.load(old, TZ)
 
 

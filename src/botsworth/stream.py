@@ -34,7 +34,9 @@ GUARANTEES:
   `source_file.ts_list` that is not a sorted int list), `kind_field`
   (`turn_kind`/`turn_origin` off a turn op, `user_wait` off a tool_call; D55: `effect`,
   `bg_end_ms`, `tests_passed`, `tests_failed` off a tool_call, test counts on a call whose
-  `effect` is not `test`, or only one of the two counts set; `caused_by` on an llm_call, which
+  `effect` is not `test`, or only one of the two counts set; T1161: `out_text_chars`,
+  `out_tool_chars`, `new_chars` off an llm_call, `input_chars`, `result_chars` off a tool_call;
+  `caused_by` on an llm_call, which
   the store fold writes with basis `order`, DM-45); `effect` is an enum
   (`look`, `change`, `run`, `test`, `wait`, `message`, `unknown`), `notice` is an event kind.
   `title_source`, `entrypoint` and `originator` are session-only fields.
@@ -357,6 +359,12 @@ def defects(bundle: Bundle) -> list[Defect]:
             out.append(Defect("kind_field", o.op_id, f"user_wait set on {o.kind}"))
         _enum(out, o.op_id, "effect", o.effect, Effect.__members__.values())
         for name in ("effect", "bg_end_ms", "tests_passed", "tests_failed"):  # D55: tool_call only
+            if getattr(o, name) is not None and o.kind != Kind.TOOL_CALL:
+                out.append(Defect("kind_field", o.op_id, f"{name} set on {o.kind}"))
+        for name in ("out_text_chars", "out_tool_chars", "new_chars"):  # T1161: llm_call only
+            if getattr(o, name) is not None and o.kind != Kind.LLM_CALL:
+                out.append(Defect("kind_field", o.op_id, f"{name} set on {o.kind}"))
+        for name in ("input_chars", "result_chars"):  # T1161: tool_call only
             if getattr(o, name) is not None and o.kind != Kind.TOOL_CALL:
                 out.append(Defect("kind_field", o.op_id, f"{name} set on {o.kind}"))
         if (o.tests_passed is not None or o.tests_failed is not None) and o.effect != Effect.TEST:

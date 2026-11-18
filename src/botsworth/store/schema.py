@@ -40,6 +40,9 @@ GUARANTEES:
   column the query layer's command distribution reads is in it (index-only scan).
 - At most one owner per `(provider, kind, occ_hash)` among leaf ops with
   `duplicate_of IS NULL` (unique partial index `owner_key`, invariant 5).
+- v14 (T1161): `ops.out_text_chars`, `out_tool_chars`, `new_chars` (llm_call) and `input_chars`,
+  `result_chars` (tool_call) — the character sizes the cost estimates use, Claude only (NULL on
+  codex/omp). A v13 store is rebuilt.
 EXPECTS: a sqlite3 connection the caller owns.
 FAILURE BEHAVIOR: sqlite3 errors propagate.
 DOES NOT: load, roll up, or query data; fill any B3 derived column (they exist and are NULL).
@@ -53,7 +56,7 @@ import sqlite3
 
 from botsworth.store import refs
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # design §4.2 op record (canonical names), then store-only and derived columns (data-model.md §2.2).
 # Dropped from v6 (DM-8, DM-13, DM-14): parent, caused_by, session_id, bundle, project, cwd, account,
@@ -76,6 +79,8 @@ _OP_COLUMNS = """
   tool_name TEXT, command TEXT, command_norm TEXT, command_key TEXT,
   file_path TEXT, exit_code INTEGER, exit_code_prov TEXT,
   is_error INTEGER, interrupted INTEGER, result_bytes INTEGER, role TEXT,
+  out_text_chars INTEGER, out_tool_chars INTEGER, new_chars INTEGER,
+  input_chars INTEGER, result_chars INTEGER,
   label TEXT, segments TEXT,
   src_file INTEGER NOT NULL, src_loc TEXT NOT NULL, src_h BLOB,
   title TEXT, git_branch TEXT, harness_version TEXT, first_line_ms INTEGER,
