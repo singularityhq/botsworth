@@ -9,6 +9,8 @@ export interface DetailCtx {
   tz: string
   /** DET-5: move the turn's cursor to a row; the detail follows. */
   goTo: (id: string) => void
+  /** AGT-2, DET-5: open a row as the turn list does; an agent row goes to the agent blade. */
+  openRow: (id: string) => void
   /** A row of the turn (or of a loaded agent band) by id, when the turn's data holds it. */
   lookup: (id: string) => AnyRow | undefined
   /** TRN-31: the tools each call asked for, by call id. */

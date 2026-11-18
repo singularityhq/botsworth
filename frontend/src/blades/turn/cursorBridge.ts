@@ -27,6 +27,8 @@ export interface TurnCursorApi {
   move: (delta: number) => void
   /** Put the cursor on a row, opening the bands that hold it. `via` is an agent whose rows may hold it though they are not loaded yet. */
   goTo: (rowId: string, via?: string) => void
+  /** AGT-2, TRN-36: open a row as the turn's own list does; an agent row goes to the agent blade. */
+  open: (id: string) => void
   /** Show or fold an agent's rows in the turn (TRN-35). */
   toggleAgent: (agentId: string) => void
   /** The finder keys `w W e s S a` (SES-73): the focused blade may be the detail, which has no finders of its own. */

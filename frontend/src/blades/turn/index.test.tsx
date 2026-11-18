@@ -155,6 +155,27 @@ describe('opening a turn (TRN-1 to TRN-5, TRN-60)', () => {
     expect([params().get('step'), params().get('detail')]).toEqual([AG.id, null])
   })
 
+  it.each(['Enter', ' '])('a focused row opens itself on %s, even though the key router leaves it to the element (SYS-50)', async (key) => {
+    serve()
+    mount('t=1')
+    const row = (await screen.findByText('Run the tests')).closest('[data-row-id]') as HTMLElement
+    row.focus()
+
+    fireEvent.keyDown(row, { key })
+
+    expect([params().get('step'), params().get('detail')]).toEqual([idOf('tool/a2'), '1'])
+  })
+
+  it('Enter outside an interactive target still opens the cursor row through the turn blade', async () => {
+    serve()
+    mount('t=1')
+    await screen.findByText('Look at the sync')
+
+    press('Enter')
+
+    expect([params().get('step'), params().get('detail')]).toEqual([idOf('llm/a1'), '1'])
+  })
+
   it('opening a row or the message from the turn blade clears the agent blades (SYS-45)', async () => {
     serve()
     mount('t=1&ag=e0,e1')

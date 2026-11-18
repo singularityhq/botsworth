@@ -103,6 +103,7 @@ function DetailBladeFor() {
       session: c.session,
       tz: c.tz,
       goTo: (id) => c.goTo(id, c.cursorNode?.row.type === 'agent' ? c.cursorNode.id : undefined),
+      openRow: (id) => c.open(id),
       lookup: (id) => c.nodes.find((n) => n.id === id)?.row,
       toolNames: c.toolNames,
       firstTurnIsHuman: c.turnRow?.kind === 'human' || c.turnRow === undefined, // FALLBACK-OK: TRN-34 (before the list arrives the reason wording is the "your" form)

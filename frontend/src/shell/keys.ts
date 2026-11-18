@@ -32,6 +32,10 @@ const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 }
+const isInteractive = (t: EventTarget | null) => {
+  if (!(t instanceof HTMLElement)) return false
+  return t.tagName === 'BUTTON' || t.tagName === 'A' || t.tagName === 'SUMMARY' || t.getAttribute('role') === 'button'
+}
 
 interface GlobalKeys {
   /** Keys of the open blades, left to right. */
@@ -50,7 +54,8 @@ export function useGlobalKeys(o: GlobalKeys): void {
     const onKey = (e: KeyboardEvent) => {
       const s = ref.current
       const typing = isTyping(e.target)
-      const cls = classifyKey(e, typing, overlayOpen())
+      const interactive = isInteractive(e.target)
+      const cls = classifyKey(e, typing, overlayOpen(), interactive)
       switch (cls) {
         case 'palette-toggle':
           e.preventDefault()

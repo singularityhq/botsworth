@@ -58,6 +58,8 @@ export interface TurnCursor {
   find: (kind: FinderKind, dir: 1 | -1) => void
   /** DET-5: put the cursor on a row. `via` is the agent whose rows may hold it when they are not loaded yet. */
   goTo: (id: string, via?: string) => void
+  /** AGT-2: open a row as the turn list does; an agent row goes to the agent blade. */
+  open: (id: string) => void
 }
 
 const NO_BANDS: Pick<AgentBands, 'open' | 'setOpen'> = { open: new Set(), setOpen: () => {} }
@@ -120,5 +122,6 @@ export function useTurnCursor(): TurnCursor {
     move: mine?.move ?? (() => {}), // FALLBACK-OK: DET-4 (nothing to move over until the turn blade has published)
     find: mine?.find ?? (() => {}), // FALLBACK-OK: DET-4 (no finders until the turn blade has published)
     goTo: mine?.goTo ?? ((id) => nav.replace({ step: id })), // FALLBACK-OK: DET-5 (with no turn blade the URL alone names the row)
+    open: mine?.open ?? ((id) => nav.replace({ step: id })), // FALLBACK-OK: DET-5 (with no turn blade the URL alone names the row)
   }
 }

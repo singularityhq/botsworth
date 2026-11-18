@@ -21,7 +21,7 @@ export interface RowEnv {
   /** The list's largest value per measure (TRN-31 `.big`, SYS-39 bar scale). */
   max: Record<Bars, number>
   cursorId: string | null
-  /** Click on a row: make it the cursor and open the detail (TRN-36). */
+  /** Click, or Enter/Space on the focused row, opens it (TRN-36, SYS-50). */
   onOpen: (id: string) => void
 }
 
@@ -44,7 +44,11 @@ export function LedgerFrame({
       title={title}
       className={className}
       onClick={() => env.onOpen(node.id)}
-      style={{ columnGap: 12, padding: '0 20px' }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+        e.preventDefault()
+        env.onOpen(node.id)
+      }}
     >
       {env.grid.ids.map((id) => (
         <Cell key={id} id={id} cells={cells} />

@@ -282,7 +282,7 @@ function ToolCallsSection({ ctx, plans }: { ctx: DetailCtx; plans: CallPlan[] })
               glyph={t.glyph}
               name={t.text}
               trail={r.type === 'agent' && r.cost_usd !== null ? <span className="fig text-money">{fmt.money(r.cost_usd)}</span> : null}
-              onClick={() => ctx.goTo(r.id)}
+              onClick={() => (r.type === 'agent' ? ctx.openRow(r.id) : ctx.goTo(r.id))}
             />
           )
         })}

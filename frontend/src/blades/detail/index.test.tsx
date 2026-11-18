@@ -242,6 +242,28 @@ describe('model call (DET-10 to DET-13, DET-70)', () => {
     expect(params().get('step')).toBe(T1.id)
   })
 
+  it('opens an agent row in the agent blade exactly as the turn list does (AGT-2, DET-5)', async () => {
+    const detail = callDetail(C1, [{ part: 'tool_use', src: 'src://tu1', snippet: 'auth-readiness', bytes: 60, row: { type: 'agent', id: AG.id } }])
+    serve({ details: { [C1.id]: detail } })
+    mount(`t=1&step=${encodeURIComponent(C1.id)}`)
+
+    fireEvent.click(await ui.findByRole('button', { name: /auth-readiness/ }))
+
+    expect(params().get('ag')).toBe(AG.runs[0]!.engagement)
+    expect([params().get('step'), params().get('detail')]).toEqual([AG.id, null])
+  })
+
+  it('moves the turn cursor for a tool row whose id is not in the loaded rows (DET-5)', async () => {
+    const missing = idOf('tool/missing')
+    const detail = callDetail(C1, [{ part: 'tool_use', src: 'src://tu1', snippet: 'Unloaded tool', bytes: 60, row: { type: 'tool', id: missing } }])
+    serve({ details: { [C1.id]: detail } })
+    mount(`t=1&step=${encodeURIComponent(C1.id)}`)
+
+    fireEvent.click(await ui.findByRole('button', { name: /Unloaded tool/ }))
+
+    expect(params().get('step')).toBe(missing)
+  })
+
   it('an unpriced call says "No price" and which model has none', async () => {
     serve()
     mount(`t=1&step=${encodeURIComponent(C2.id)}`)

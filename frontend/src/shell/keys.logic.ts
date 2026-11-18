@@ -9,10 +9,12 @@ export interface KeyInfo {
 
 export type KeyClass = 'palette-toggle' | 'escape' | 'focus-left' | 'focus-right' | 'blade' | 'ignore'
 
-/** Which handler gets a key. Only Cmd/Ctrl+K and Esc work while a text field has focus; an open overlay owns every other key. */
-export function classifyKey(e: KeyInfo, typing: boolean, overlayOpen: boolean): KeyClass {
+/** Which handler gets a key. Only Cmd/Ctrl+K and Esc work while a text field has focus; an open overlay owns every other key.
+ * Enter and Space on an interactive element belong to that element, so the browser can activate it. */
+export function classifyKey(e: KeyInfo, typing: boolean, overlayOpen: boolean, interactive: boolean): KeyClass {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') return 'palette-toggle'
   if (e.key === 'Escape') return 'escape'
+  if (interactive && (e.key === 'Enter' || e.key === ' ')) return 'ignore'
   if (typing || overlayOpen) return 'ignore'
   if (e.altKey || e.metaKey || e.ctrlKey) return 'ignore'
   if (e.key === 'ArrowLeft') return 'focus-left'

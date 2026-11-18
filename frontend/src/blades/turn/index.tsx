@@ -537,8 +537,8 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
     [nodes, bandsApi, setCursor],
   )
   useEffect(() => {
-    publishTurnCursor({ ix, turnOp, rows, nodes, flat, items, cursorId, toolNames, bands: bandsApi, openAgents, move, goTo, toggleAgent: (id) => bandsApi.setOpen(id, !openAgents.has(id)), find: runFinder })
-  }, [ix, turnOp, rows, nodes, flat, items, cursorId, toolNames, bandsApi, openAgents, move, goTo, runFinder])
+    publishTurnCursor({ ix, turnOp, rows, nodes, flat, items, cursorId, toolNames, bands: bandsApi, openAgents, move, goTo, open: openRow, toggleAgent: (id) => bandsApi.setOpen(id, !openAgents.has(id)), find: runFinder })
+  }, [ix, turnOp, rows, nodes, flat, items, cursorId, toolNames, bandsApi, openAgents, move, goTo, openRow, runFinder])
   useEffect(() => () => publishTurnCursor(null), [])
 
   // ---- render ----
