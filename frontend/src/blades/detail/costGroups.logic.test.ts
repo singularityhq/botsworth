@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CostKinds } from '../../api/types'
-import { formula, groupSum, groupsOf, groupsSum, rateOf } from './costGroups.logic'
+import {
+  ESTIMATE_NOTE, REMAINDER_AFTER_COMPACTION, REMAINDER_NOTE, TOOL_RESULT_ESTIMATE_NOTE, formula, groupSum, groupsOf, groupsSum, rateOf,
+} from './costGroups.logic'
 
-/** `B/samples/cost_kinds_call4.json`: turn 1's call 4 (the team-lead Skill load) of the check session. */
+/** `B/samples/cost_kinds_call4.json`: the team-lead skill-load call of the check session, as the API sends it. */
 const CALL4: CostKinds = {
   reread: {
     tok: 17086,
@@ -46,10 +48,24 @@ describe('T1161 cost groups (QRY-43b)', () => {
     expect(groups.map((g) => g.shareText)).toEqual(['2%', '96%', '2%'])
   })
 
-  it("sums each group's items to the group, and the groups to the call", () => {
+  it("sums each group's drawn parts to the group, and the groups to the call", () => {
     const groups = groupsOf(CALL4, CALL4_USD)
-    for (const g of groups) expect(groupSum(g)).toBeCloseTo(g.usd, 12)
+    for (const g of groups) {
+      if (g.singleExact) {
+        // S2: the one exact part is the header; the list adds nothing.
+        expect(g.items).toEqual([])
+      } else {
+        expect(groupSum(g)).toBeCloseTo(g.usd, 12)
+      }
+    }
+    expect(groups[0].usd).toBeCloseTo(CALL4.reread.items[0].usd, 12)
     expect(groupsSum(groups)).toBeCloseTo(CALL4_USD, 12)
+  })
+
+  it('drops a single exact part from the list and keeps the kind as the group', () => {
+    const groups = groupsOf(CALL4, CALL4_USD)
+    expect(groups.map((g) => g.singleExact)).toEqual([true, false, false])
+    expect(groups[1].singleExact).toBe(false) // two parts
   })
 
   it('names the tool of a tool item when the turn holds it, and keeps the part label alone otherwise', () => {
@@ -70,10 +86,45 @@ describe('T1161 cost groups (QRY-43b)', () => {
   it('uses the wire rate for a group, and the parts’ own rate for an item', () => {
     const groups = groupsOf(CALL4, CALL4_USD)
     expect(groups[2].rate).toBe(20)
-    expect(groups[0].items[0].rate).toBe(0.2)
+    expect(groups[1].items[0].rate).toBeCloseTo(4, 12)
     expect(groups[2].items[1].rate).toBeCloseTo(20, 12)
     expect(rateOf(0, 1)).toBeNull()
     expect(rateOf(null, 1)).toBeNull()
+  })
+
+  it('prints no percent when the call has no whole (SYS-29)', () => {
+    expect(groupsOf(CALL4, 0).map((g) => g.shareText)).toEqual([null, null, null])
+  })
+})
+
+describe('T1161 the remainder and its estimate note (S4, D)', () => {
+  it('labels the new remainder and says what it holds', () => {
+    const newGroup = groupsOf(CALL4, CALL4_USD)[1]
+    const remainder = newGroup.items.find((i) => i.label_key === 'remainder')!
+    expect(remainder.name).toBe('Everything else')
+    expect(remainder.note).toBe(REMAINDER_NOTE)
+    expect(remainder.estimateNote).toBe(ESTIMATE_NOTE)
+  })
+
+  it('calls it the context written again after a compaction', () => {
+    const newGroup = groupsOf(CALL4, CALL4_USD, undefined, { afterCompaction: true })[1]
+    const remainder = newGroup.items.find((i) => i.label_key === 'remainder')!
+    expect(remainder.name).toBe(REMAINDER_AFTER_COMPACTION)
+    expect(remainder.note).toBeNull()
+  })
+
+  it('names the next call’s write ratio in a tool result’s note', () => {
+    const kinds: CostKinds = {
+      reread: CALL4.reread,
+      new: {
+        tok: 10, usd: 0.001, rate_usd_per_mtok: 100,
+        items: [{ label_key: 'tool_result', tok: 10, usd: 0.001, estimated: true, op: null }],
+      },
+      wrote: CALL4.wrote,
+    }
+    const item = groupsOf(kinds, CALL4_USD)[1].items[0]
+    expect(item.estimateNote).toBe(TOOL_RESULT_ESTIMATE_NOTE)
+    expect(TOOL_RESULT_ESTIMATE_NOTE).toContain("next call's tokens per character")
   })
 })
 
@@ -83,9 +134,10 @@ describe('T1161 how a number was made (QRY-43b)', () => {
     expect(formula(17086, 0.2, 0.0034172000000000004)).toBe('17,086 × $0.2 per M = $0.003417')
   })
 
-  it('prints the same formula for an estimated part', () => {
+  it('prints the rate at six significant digits, enough to check the multiplication (D)', () => {
     expect(formula(200.00000000000003, 4.000000000000001, 0.004)).toBe('200 × $4 per M = $0.004000')
-    expect(formula(21312, 7.999624659847988, 0.170496)).toBe('21,312 × $8 per M = $0.170496')
+    expect(formula(21312, 7.999624659847988, 0.170496)).toBe('21,312 × $7.99962 per M = $0.170496')
+    expect(formula(362, 20.000000000000004, 0.00724)).toBe('362 × $20 per M = $0.007240')
   })
 
   it('states the figure alone when a part has no tokens', () => {
