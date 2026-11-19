@@ -463,6 +463,14 @@ describe('tool (DET-20 to DET-24, DET-65, DET-66)', () => {
     expect(ui.queryByRole('button', { name: /more lines/ })).toBeNull()
   })
 
+  it('an output too large to load keeps the stored size and draws no line count (DET-24, DET-65)', async () => {
+    serve({ sources: { ...SOURCES, 'src://out1': { text: lines(214), total: 300_000, block: 'tool_result' } } })
+    mount(`t=1&step=${encodeURIComponent(T1.id)}`)
+    await ui.findByLabelText('Lines not loaded') // the middle was not fetched
+    expect(ui.getByText(/^11 KB$/)).toBeTruthy() // the stored size alone; no count from the truncated first chunk
+    expect(ui.queryByText(/lines/)).toBeNull()
+  })
+
   it('exit 0 reads "exit 0" in ink3; a tool with no status shows no status', async () => {
     const ok = tool('t2', { sec: 1, exit_code: 0, status: 'ok', result_bytes: 0 })
     const none = tool('t3', { sec: 2, exit_code: null, status: null, result_bytes: 0 })
