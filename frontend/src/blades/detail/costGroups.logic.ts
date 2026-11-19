@@ -4,10 +4,10 @@ import { KINDS, hasKinds, tipMoney, type KindKey } from '../shared/costBar.logic
 import { share } from './detail.logic'
 
 /**
- * T1161 (QRY-43b): the call detail's three cost groups — re-read, new, wrote — each with its named parts and the
- * formula behind every number. Pure: wire kinds in, groups and text out. The components only draw them. Every sum
- * here uses the stored exact values; the wire guarantees each kind's items sum to it and the three kinds to the call
- * (QRY-43), so nothing is re-derived from rounded text.
+ * T1161 (QRY-43b): the call detail's three cost groups — re-read, new, wrote — each with its named parts (identical
+ * names in one group numbered `· k of n`) and the formula behind every number. Pure: wire kinds in, groups and text
+ * out. The components only draw them. Every sum here uses the stored exact values; the wire guarantees each kind's
+ * items sum to it and the three kinds to the call (QRY-43), so nothing is re-derived from rounded text.
  */
 
 /** The group order the detail shows: re-read, new, wrote. */
@@ -72,6 +72,19 @@ export function rateOf(tok: number | null, usd: number): number | null {
  * groups at all; its total stays in the hero. A kind the wire leaves null inside a priced call counts as $0. When the
  * call is the first after a compaction, the `new` remainder is the context written again (QRY-30a).
  */
+/** T1161 (QRY-43b): items of one group that ended up with the same name get their position among them appended — `· 2 of 4` — so identical labels stay tellable apart; a unique name is unchanged. Mutates the freshly built items in place. */
+function disambiguateNames(items: GroupItem[]): void {
+  const totals = new Map<string, number>()
+  for (const it of items) totals.set(it.name, (totals.get(it.name) ?? 0) + 1)
+  const seen = new Map<string, number>()
+  for (const it of items) {
+    const total = totals.get(it.name) ?? 1
+    if (total < 2) continue
+    seen.set(it.name, (seen.get(it.name) ?? 0) + 1)
+    it.name = `${it.name} · ${seen.get(it.name)} of ${total}`
+  }
+}
+
 export function groupsOf(
   kinds: CostKinds,
   callUsd: number | null,
@@ -97,6 +110,7 @@ export function groupsOf(
         rate: rateOf(item.tok, item.usd),
       }
     })
+    disambiguateNames(items)
     return {
       key,
       label: meta.label,

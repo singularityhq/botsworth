@@ -90,6 +90,36 @@ describe('T1161 cost groups (G4-1, G4-5)', () => {
   })
 })
 
+describe('T1161: identical part labels drawn apart (QRY-43b)', () => {
+  const DUP4: CostKinds = {
+    reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+    new: {
+      tok: 2000,
+      usd: 0.0016,
+      rate_usd_per_mtok: 8,
+      items: [
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r1' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r2' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r3' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r4' },
+      ],
+    },
+    wrote: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+  }
+
+  it("draws four distinct · k of 4 names, and item 2 opens its own tool, not item 1's", () => {
+    const onOpenRow = vi.fn()
+    const ui = render(
+      <CostGroups {...base} callUsd={0.0016} onOpenRow={onOpenRow} toolName={() => 'other mcp__agentgrid__grid_assign_task'} kinds={DUP4} />,
+    )
+    for (const k of [1, 2, 3, 4]) {
+      expect(ui.getByRole('button', { name: `Tool result · other mcp__agentgrid__grid_assign_task · ${k} of 4` })).toBeTruthy()
+    }
+    fireEvent.click(ui.getByRole('button', { name: 'Tool result · other mcp__agentgrid__grid_assign_task · 2 of 4' }))
+    expect(onOpenRow).toHaveBeenCalledWith('s/tool/r2')
+  })
+})
+
 describe('T1161 how a number was made (G4-2)', () => {
   it('opens one formula at a time: an exact part adds the raw record, an estimated part its note', () => {
     const ui = render(<CostGroups {...base} kinds={CALL4} />)

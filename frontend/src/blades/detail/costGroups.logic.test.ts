@@ -97,6 +97,42 @@ describe('T1161 cost groups (QRY-43b)', () => {
   })
 })
 
+describe('T1161: identical part labels within a group (QRY-43b)', () => {
+  /** Four tool results of one call, all naming the same tool — call 28 of turn 1 on the check session, as the API sends it. */
+  const DUP4: CostKinds = {
+    reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+    new: {
+      tok: 2000,
+      usd: 0.0016,
+      rate_usd_per_mtok: 8,
+      items: [
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r1' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r2' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r3' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 's/tool/r4' },
+      ],
+    },
+    wrote: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+  }
+  const sameTool = () => 'other mcp__agentgrid__grid_assign_task'
+
+  it('numbers items that share one name, in group order: · 1 of 4 .. · 4 of 4', () => {
+    const groups = groupsOf(DUP4, 0.0016, sameTool)
+    const items = groups.find((g) => g.key === 'new')!.items
+    expect(items.map((i) => i.name)).toEqual([1, 2, 3, 4].map((k) => `Tool result · ${sameTool()} · ${k} of 4`))
+  })
+
+  it('keeps each item its own op link, in order', () => {
+    const items = groupsOf(DUP4, 0.0016, sameTool).find((g) => g.key === 'new')!.items
+    expect(items.map((i) => i.op)).toEqual(['s/tool/r1', 's/tool/r2', 's/tool/r3', 's/tool/r4'])
+  })
+
+  it('leaves a group whose item names differ unchanged', () => {
+    const groups = groupsOf(CALL4, CALL4_USD, (op) => (op.endsWith('toolu_01AVL7c4VTgaJBvkMgxEdWAu') ? 'Skill team-lead' : null))
+    expect(groups.find((g) => g.key === 'wrote')!.items.map((i) => i.name)).toEqual(['Thinking', 'Tool request · Skill team-lead'])
+  })
+})
+
 describe('T1161 the remainder and its estimate note (S4, D)', () => {
   it('labels the new remainder and says what it holds', () => {
     const newGroup = groupsOf(CALL4, CALL4_USD)[1]
