@@ -3,9 +3,10 @@ interfaces.md §3.3 `Kinds`, API-20 `agents`, API-21/API-22 `CompactionRow`, API
 API-24 `cost_kinds`).
 
 GUARANTEES:
-- `kinds_of_row` / `kinds_sql` / `kinds_from_sums`: reread = cache read, new = cache write +
-  uncached input, wrote = output; over priced calls the three USD values sum to the rows'
-  `cost_usd` (1e-9).
+- `kinds_of_row` / `kinds_sql` / `kinds_from_sums` / `cost_kinds` / `_row_kinds`: reread = cache
+  read, new = cache write + uncached input, wrote = output; over priced calls the three USD values
+  sum to the rows' `cost_usd` (1e-9). Priced means the row carries at least one cost part
+  (`_has_cost_parts`, QRY-43); a reported-only total (omp) is unpriced, so every kind USD is null.
 - `Costs.carry`: the proven method (the v3 levels.py F-loop, as v4 proto data.py
   `main_tool_rows` states it) over the schema-14 sizes. An estimate, never part of any sum.
   None when the call has no successor, when the tool's `input_chars` is NULL (Codex/omp store
@@ -451,7 +452,7 @@ class Costs:
             return _row_kinds(o)
         cur = calls[i]
 
-        priced = o["cost_usd"] is not None
+        priced = _has_cost_parts(o)  # QRY-43: a reported-only total (omp) has no parts, so it is unpriced
 
         wrote_tok = o["out_tok"]
         wrote_usd = o["cost_out_usd"] if priced else None
@@ -515,7 +516,7 @@ def _row_kinds(o: Mapping[str, Any]) -> wire.CostKinds:
     has tokens, closed by `_kind` so the parts still sum to the kind. Item USD falls to 0 when
     the stored part is null — FALLBACK-OK: interfaces.md QRY-43b — a duplicate carries only its
     stored parts, and a null part prices 0."""
-    priced = o["cost_usd"] is not None
+    priced = _has_cost_parts(o)  # the one priced predicate (QRY-43), the same as kinds_of_row
     new_tok = _new_tok(o)
     return wire.CostKinds(
         _kind(

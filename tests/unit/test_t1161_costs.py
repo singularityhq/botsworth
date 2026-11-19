@@ -9,11 +9,16 @@ on a hand-derived transcript, a compaction row's `way`/`cost_est_usd` come from 
 
 # ruff: noqa: F811
 import importlib
+import shutil
+import sqlite3
+from pathlib import Path
 
 from qstore import qstore  # noqa: F401 (the QF fixture)
 from qstore_ids import SAGENTS, turn
 from test_adapter_claude import assistant, build, result, stamp, tool, user
 
+from botsworth import pipeline
+from botsworth.query.views import costs as costs_view
 from botsworth.store import ingest
 
 Q = importlib.import_module("botsworth.query")  # the module; `botsworth.query` also names a function
@@ -258,3 +263,43 @@ def test_no_negative_estimate_when_cache_write_is_below_previous_output(tmp_path
     tool_row = [r for r in Q.turn_rows(main_turn_of(db), db=db).rows if r.type == "tool"][0]
     assert tool_row.carry is not None and tool_row.carry.result_tok == 0
     assert tool_row.carry.total_usd >= 0
+
+
+# FU2 item 8: an omp call that reports only a total (usage.cost holds "total" only) is the
+# reported-only state of QRY-43 — cost parts all null while cost_usd stays.
+OMP_REPORTED = Path(__file__).parents[1] / "fixtures" / "omp_reported"
+
+
+def omp_reported_store(tmp_path):
+    root = tmp_path / "omp"
+    shutil.copytree(OMP_REPORTED, root)
+    db = tmp_path / "reported.db"
+    pipeline.run(["omp"], {"omp": root}, db=db)
+    return db
+
+
+def test_a_reported_only_total_is_unpriced_in_the_call_detail(tmp_path):
+    """QRY-43: a reported-only total (omp) has no parts, so every kind USD is null while `cost_usd`
+    stays — the same priced state in `cost_kinds`, `_row_kinds` and the row's own kinds."""
+    db = omp_reported_store(tmp_path)
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    call = conn.execute("SELECT * FROM ops WHERE op_id = 'omp/rep1/llm_call/main@L6'").fetchone()
+    assert call["cost_usd"] == 0.21
+    assert all(
+        call[c] is None
+        for c in ("cost_in_usd", "cost_cache_read_usd", "cost_out_usd", "cost_cache_write_usd")
+    )  # reported only, no parts
+
+    detail = Q.detail(call["op_id"], db=db)  # the second call: cost_kinds runs its threaded path (i > 0)
+    assert detail.cost_usd == 0.21
+    for k in (detail.kinds.reread, detail.kinds.new, detail.kinds.wrote):
+        assert k.usd is None  # kinds_of_row: a row without parts is unpriced
+    kinds = (detail.cost_kinds.reread, detail.cost_kinds.new, detail.cost_kinds.wrote)
+    assert [k.usd for k in kinds] == [None, None, None]  # the call detail agrees with the row
+    assert [k.tok for k in kinds] == [110, 21, 3]  # the kinds exist; only their USD is null
+
+    # the duplicate-call path of `cost_kinds` prices the same row the same way (the omp adapter
+    # never marks a duplicate, so no fixture reaches it through the store)
+    dup = costs_view._row_kinds(call)
+    assert (dup.reread.usd, dup.new.usd, dup.wrote.usd) == (None, None, None)
