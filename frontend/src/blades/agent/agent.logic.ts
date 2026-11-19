@@ -30,9 +30,9 @@ export function turnAgentNav(row: AnyRow | undefined): { from: null; engagement:
 }
 
 /** T1161 (AGT-1, SES-9): the agent row of an engagement among the turn's rows, matching any run of it; null when no such row is loaded. */
-export function agentRowForEngagement(rows: readonly AnyRow[], engagement: string | undefined): AnyRow | null {
-  if (engagement === undefined) return null
-  return rows.find((r) => r.type === 'agent' && r.runs.some((run) => run.engagement === engagement)) ?? null
+export function agentRowForEngagement(rows: readonly AnyRow[], engagement: string | null | undefined): AnyRow | null {
+  if (engagement === null || engagement === undefined) return null
+  return rows.find((r) => r.type === 'agent' && r.runs.some((run) => run.engagement === engagement)) ?? null // FALLBACK-OK: SES-9 (the opened agent's row is not among the turn's loaded rows: nothing to highlight, the turn's first-row rule takes over)
 }
 
 /** AGT-1: the next agent in `ag` selects its agent row; otherwise, with the detail open, `step` selects its row. */

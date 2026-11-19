@@ -110,10 +110,11 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
   const bareRows = useMemo(() => flatRows(bareItems), [bareItems])
 
   // ---- the cursor is the URL's `step` (SES-8, SES-9) ----
+  const openedAgent = url.ag[0] ?? null // FALLBACK-OK: SES-8 (the `ag` parameter's default is empty: no agent blade opened)
   const isMessage = url.step !== null && url.step === turnOp
   const stepInList = url.step !== null && bareRows.some((n) => n.id === url.step)
   // T1161 (AGT-1): an agent opened from the session's Agents section names its engagement in `ag` with no `step`; its row is the cursor.
-  const agRow = isMessage || stepInList ? null : agentRowForEngagement(bareRows.map((n) => n.row), url.ag[0])
+  const agRow = isMessage || stepInList ? null : agentRowForEngagement(bareRows.map((n) => n.row), openedAgent)
   const cursorId = isMessage ? null : stepInList ? url.step : (agRow?.id ?? bareRows[0]?.id ?? null) // FALLBACK-OK: SES-9 (no step, no opened agent, or one the list does not show: the first row)
   const items: Item[] = useMemo(() => visibleRows(nodes, { ...base, cursor: cursorId }), [nodes, base, cursorId])
   const flat = useMemo(() => flatRows(items), [items])
@@ -128,13 +129,13 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
       requestScroll('center') // a finder, a deep link or a legend jump moved the cursor
     }
   }, [url.step, requestScroll])
-  const selfAg = useRef<string | null>(url.ag[0] ?? null)
+  const selfAg = useRef<string | null>(openedAgent)
   useEffect(() => {
-    if ((url.ag[0] ?? null) !== selfAg.current) {
-      selfAg.current = url.ag[0] ?? null
+    if (openedAgent !== selfAg.current) {
+      selfAg.current = openedAgent
       requestScroll('center') // the session's Agents section opened an agent beside this turn: scroll its row into view
     }
-  }, [url.ag, requestScroll])
+  }, [openedAgent, requestScroll])
   useEffect(() => requestScroll('center'), [turnOp, requestScroll])
 
   // ---- moving the cursor ----

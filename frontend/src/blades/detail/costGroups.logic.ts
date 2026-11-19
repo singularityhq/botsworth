@@ -72,19 +72,6 @@ export function rateOf(tok: number | null, usd: number): number | null {
  * groups at all; its total stays in the hero. A kind the wire leaves null inside a priced call counts as $0. When the
  * call is the first after a compaction, the `new` remainder is the context written again (QRY-30a).
  */
-/** T1161 (QRY-43b): items of one group that ended up with the same name get their position among them appended — `· 2 of 4` — so identical labels stay tellable apart; a unique name is unchanged. Mutates the freshly built items in place. */
-function disambiguateNames(items: GroupItem[]): void {
-  const totals = new Map<string, number>()
-  for (const it of items) totals.set(it.name, (totals.get(it.name) ?? 0) + 1)
-  const seen = new Map<string, number>()
-  for (const it of items) {
-    const total = totals.get(it.name) ?? 1
-    if (total < 2) continue
-    seen.set(it.name, (seen.get(it.name) ?? 0) + 1)
-    it.name = `${it.name} · ${seen.get(it.name)} of ${total}`
-  }
-}
-
 export function groupsOf(
   kinds: CostKinds,
   callUsd: number | null,
@@ -123,6 +110,25 @@ export function groupsOf(
       items,
     }
   })
+}
+
+/** T1161 (QRY-43b): items of one group that ended up with the same name get their position among them appended — `· 2 of 4` — so identical labels stay tellable apart; a unique name is unchanged. Mutates the freshly built items in place. */
+function disambiguateNames(items: GroupItem[]): void {
+  const totals = new Map<string, number>()
+  for (const it of items) {
+    const n = totals.get(it.name)
+    totals.set(it.name, n === undefined ? 1 : n + 1)
+  }
+  const seen = new Map<string, number>()
+  for (const it of items) {
+    const total = totals.get(it.name)
+    if (total === undefined) throw new Error(`cost part name not counted: ${it.name}`) // every item was counted above
+    if (total < 2) continue
+    const before = seen.get(it.name)
+    const pos = before === undefined ? 1 : before + 1
+    seen.set(it.name, pos)
+    it.name = `${it.name} · ${pos} of ${total}`
+  }
 }
 
 /** Σ of a group's drawn parts; a single-exact group draws none — its header is the part. Use `groupsSum` for the call's exact total. */

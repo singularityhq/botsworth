@@ -19,6 +19,12 @@ describe('fmt.money (SYS-29)', () => {
     expect(fmt.money(0.005)).toBe('$0.01')
   })
 
+  it('appends + for a lower-bound cost (SYS-32), and only then', () => {
+    expect(fmt.money(12.4, { lowerBound: true })).toBe('$12.40+')
+    expect(fmt.money(12.4, { lowerBound: false })).toBe('$12.40')
+    expect(fmt.moneyParts(12.4, { lowerBound: true })).toEqual({ text: '$12.40', plus: true })
+  })
+
   it('keeps the + on a lower-bound sub-cent cost (SYS-32)', () => {
     expect(fmt.money(0.004, { lowerBound: true })).toBe('<$0.01+')
   })
@@ -26,7 +32,6 @@ describe('fmt.money (SYS-29)', () => {
   it('leaves a negative sub-cent cost as today: it prints $0.00, never <$0.01', () => {
     expect(fmt.money(-0.004)).toBe('$0.00')
   })
-
 
   it('prints nothing for a null cost, with or without the lower-bound flag', () => {
     expect(fmt.money(null)).toBe('')
