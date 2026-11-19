@@ -194,7 +194,7 @@ SYS-29 — Every fact has one look in every view (D31; SYS-R §4). The formats:
 
 | Fact | Format | Look | Examples |
 |---|---|---|---|
-| Cost | `$` + en-US thousands separators + **exactly 2 decimals**, at every magnitude | mono tabular, `--color-money`. 500 when it is the line lead; 600 for the top 10 % of all in-scope rows (D38 L7) | `$2,123.30`, `$549.34`, `$0.06` |
+| Cost | `$` + en-US thousands separators + **exactly 2 decimals**, at every magnitude. A value above 0 and below $0.005 prints `<$0.01`; an exact 0 prints `$0.00` | mono tabular, `--color-money`. 500 when it is the line lead; 600 for the top 10 % of all in-scope rows (D38 L7) | `$2,123.30`, `$549.34`, `$0.06`, `<$0.01` |
 | Tokens | below 1,000: the integer. Otherwise divide by 10³ / 10⁶ / 10⁹ and suffix `k` / `M` / `B`; show 0 decimals when the scaled value ≥ 100, 1 decimal when ≥ 10, else 2 decimals; strip trailing zeros | mono tabular, ink2 (ink3 when a third column) | `290`, `97k`, `12.4M`, `8.69B`, `1.5B` |
 | Duration | `<1s`; `Ns` below 60 s; `Nm` below 60 min (rounded); `NhMMm` below 48 h (minutes zero-padded); `NdHHh` at 48 h and above. No spaces | mono tabular. Wall ink2; active ink1 only as a hero | `45s`, `13m`, `1h05m`, `2d03h` |
 | Clock time | 24 h `HH:MM`, no seconds (seconds only inside the transcript) | mono, ink1 500 as a row's leading time, otherwise ink3 | `13:44` |
