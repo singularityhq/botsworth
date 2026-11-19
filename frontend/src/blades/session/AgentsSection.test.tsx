@@ -45,3 +45,33 @@ describe('T1161 AgentsSection (A3, QRY-29a)', () => {
     expect(screen.queryByRole('button', { name: /drifter/ })).toBeNull()
   })
 })
+
+describe('T1161: ≈ on agent rows when their rounded cents miss the total (QRY-29a)', () => {
+  const offByCents = [
+    agent('s/main', 'main thread', 33.1249, false),
+    agent('s/eng/1#0', 'clerk', 0.4249, true),
+    agent('s/eng/2#0', 'clerk', 0.1449, true),
+    agent('s/eng/3#0', 'clerk', 0.0949, true),
+  ]
+
+  it('marks every agent row ≈, and never the total, when the cents do not add up', () => {
+    render(<AgentsSection agents={offByCents} sessionKinds={kinds(14.6, 10.1, 9.0)} sessionCost={33.7896} onOpenAgent={() => {}} />)
+    expect(screen.getAllByText('≈')).toHaveLength(4)
+    expect(screen.getByText('$33.12')).toBeTruthy()
+    expect(screen.getByText('$33.79')).toBeTruthy() // the total, shown without a mark
+  })
+
+  it('marks no row when the rounded cents add up', () => {
+    const addsUp = [agent('s/main', 'main thread', 1.1, false), agent('s/eng/1#0', 'clerk', 2.2, true)]
+    render(<AgentsSection agents={addsUp} sessionKinds={kinds(1, 0.5, 0.25)} sessionCost={3.3} onOpenAgent={() => {}} />)
+    expect(screen.queryByText('≈')).toBeNull()
+    expect(screen.getByText('$3.30')).toBeTruthy()
+  })
+
+  it('still opens the agent view on a click on an ≈ row', () => {
+    const onOpen = vi.fn()
+    render(<AgentsSection agents={offByCents} sessionKinds={kinds(14.6, 10.1, 9.0)} sessionCost={33.7896} onOpenAgent={onOpen} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /clerk/ })[0]!)
+    expect(onOpen).toHaveBeenCalled()
+  })
+})
