@@ -133,6 +133,60 @@ describe('T1161: identical part labels within a group (QRY-43b)', () => {
   })
 })
 
+describe('T1161 a 0-token estimated part draws no row (QRY-43a, DET-12a)', () => {
+  /** Call 4's kinds with a clamped tool result beside a live one: the clamp leaves 0 tokens and $0, only noise as a row. */
+  const CLAMPED: CostKinds = {
+    reread: CALL4.reread,
+    new: {
+      tok: 21314,
+      usd: 0.170504,
+      rate_usd_per_mtok: 7.999624659847988,
+      items: [
+        { label_key: 'input', tok: 2, usd: 8e-6, estimated: false, op: null },
+        { label_key: 'tool_result', tok: 0, usd: 0, estimated: true, op: 'claude_code/11cdbea2-90da-4611-a26f-124202f4bd47/tool_call/toolu_CLAMPED0' },
+        { label_key: 'tool_result', tok: 500, usd: 0.0004, estimated: true, op: 'claude_code/11cdbea2-90da-4611-a26f-124202f4bd47/tool_call/toolu_CLAMPED1' },
+        { label_key: 'remainder', tok: 20812, usd: 0.170096, estimated: true, op: null },
+      ],
+    },
+    wrote: CALL4.wrote,
+  }
+  const sameTool = () => 'other mcp__agentgrid__grid_assign_task'
+
+  it('drops the 0-token estimated tool result without touching the group or call sums', () => {
+    const newGroup = groupsOf(CLAMPED, CALL4_USD, sameTool).find((g) => g.key === 'new')!
+    expect(newGroup.items.some((i) => i.tok === 0 && i.usd === 0)).toBe(false)
+    expect(newGroup.items.map((i) => i.label_key)).toEqual(['input', 'tool_result', 'remainder'])
+    expect(groupSum(newGroup)).toBeCloseTo(newGroup.usd, 12)
+    expect(groupsSum(groupsOf(CLAMPED, CALL4_USD, sameTool))).toBeCloseTo(CALL4_USD, 12)
+  })
+
+  it('counts k of n over the drawn rows only', () => {
+    const items = groupsOf(CLAMPED, CALL4_USD, sameTool).find((g) => g.key === 'new')!.items
+    expect(items.find((i) => i.label_key === 'tool_result')!.name).toBe(`Tool result · ${sameTool()}`)
+  })
+
+  it('keeps an exact part with 0 tokens', () => {
+    const kinds: CostKinds = {
+      ...CLAMPED,
+      wrote: { tok: 0, usd: 0, rate_usd_per_mtok: null, items: [{ label_key: 'thinking', tok: 0, usd: 0, estimated: false, op: null }] },
+    }
+    const group = groupsOf(kinds, CALL4_USD, sameTool).find((g) => g.key === 'wrote')!
+    expect(group.singleExact).toBe(true)
+    expect(group.items).toEqual([])
+  })
+
+  it('draws a group whose items are all dropped as its header alone', () => {
+    const kinds: CostKinds = {
+      reread: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+      new: { tok: 0, usd: 0, rate_usd_per_mtok: null, items: [{ label_key: 'tool_result', tok: 0, usd: 0, estimated: true, op: 's/tool/r0' }] },
+      wrote: { tok: null, usd: null, rate_usd_per_mtok: null, items: [] },
+    }
+    const group = groupsOf(kinds, 0, sameTool).find((g) => g.key === 'new')!
+    expect(group.items).toEqual([])
+    expect(group.singleExact).toBe(false)
+  })
+})
+
 describe('T1161 the remainder and its estimate note (S4, D)', () => {
   it('labels the new remainder and says what it holds', () => {
     const newGroup = groupsOf(CALL4, CALL4_USD)[1]

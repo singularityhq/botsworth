@@ -70,7 +70,8 @@ export function rateOf(tok: number | null, usd: number): number | null {
 /**
  * QRY-43b: the groups of a call, in `GROUP_ORDER`. A call with no priced kind (a reported-only total, omp) has no
  * groups at all; its total stays in the hero. A kind the wire leaves null inside a priced call counts as $0. When the
- * call is the first after a compaction, the `new` remainder is the context written again (QRY-30a).
+ * call is the first after a compaction, the `new` remainder is the context written again (QRY-30a). A 0-token
+ * estimated part draws no row (DET-12a: its $ is 0, so the sums stay).
  */
 export function groupsOf(
   kinds: CostKinds,
@@ -83,8 +84,11 @@ export function groupsOf(
     const k = kinds[key]
     const usd = k.usd ?? 0 // FALLBACK-OK: QRY-43 (a priced call's missing kind counts as 0)
     const meta = KINDS.find((m) => m.key === key)!
-    const singleExact = k.items.length === 1 && !k.items[0].estimated
-    const items = singleExact ? [] : k.items.map((item) => {
+    // DET-12a: a 0-token estimated part is $0 noise (its usd is tok × rate); a $-carrying remainder stays drawn so
+    // the rows keep summing to the kind (QRY-43b).
+    const drawn = k.items.filter((item) => !(item.estimated && item.tok === 0 && item.usd === 0))
+    const singleExact = drawn.length === 1 && !drawn[0].estimated
+    const items = singleExact ? [] : drawn.map((item) => {
       const named = item.op == null ? null : (toolName?.(item.op) ?? null) // FALLBACK-OK: QRY-43b (a tool op outside the loaded rows has no name; the part label stands alone)
       const base = LABELS[item.label_key] ?? item.label_key // FALLBACK-OK: QRY-43b (an unknown part key prints its stored key)
       const remainder = item.label_key === 'remainder' && key === 'new'
