@@ -17,10 +17,11 @@ function assertFinite(v: number, what: string): void {
 
 const usd = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** `$2,123.30`: exactly 2 decimals at every magnitude. `lowerBound` appends `+` (SYS-32). */
+/** `$2,123.30`: exactly 2 decimals at every magnitude. A cost above 0 and below $0.005 prints `<$0.01` (SYS-29); an exact 0 prints `$0.00`. `lowerBound` appends `+` (SYS-32). */
 function moneyParts(v: number | null | undefined, opts: { lowerBound?: boolean } = {}): { text: string; plus: boolean } {
   if (v === null || v === undefined) return { text: '', plus: false } // FALLBACK-OK: system.md SYS-31 (null cost = no model call: not in data)
   assertFinite(v, 'money')
+  if (v > 0 && v < 0.005) return { text: '<$0.01', plus: opts.lowerBound === true }
   const digits = usd.format(Math.abs(v))
   const negative = v < 0 && digits !== '0.00'
   return { text: `${negative ? '-' : ''}$${digits}`, plus: opts.lowerBound === true }
