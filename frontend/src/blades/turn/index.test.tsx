@@ -382,6 +382,14 @@ describe('SES-9: a step the turn does not list', () => {
   })
 })
 
+describe('T1161: opening an agent from the session Agents section highlights its row in the turn', () => {
+  it('a URL with t and ag=[engagement] and no step puts the cursor on that agent row, not row 1', async () => {
+    serve()
+    mount(`t=2&ag=${encodeURIComponent(idOf('engagement/ag'))}`)
+    await waitFor(() => expect(cursorRow()?.dataset.rowId).toBe(idOf('engagement/ag')))
+  })
+})
+
 describe('zoom and order (TRN-14, TRN-24)', () => {
   it('Esc resets the zoom and then lets the shell close the blade; 0 resets it too', async () => {
     serve()

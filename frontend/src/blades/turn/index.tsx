@@ -6,7 +6,7 @@ import { useApi, useDebounced } from '../../api/useApi'
 import { useCrumb } from '../../shell/crumbs'
 import { useBladeKeys, useEscape } from '../../shell/keys'
 import { useNav } from '../../state/nav'
-import { turnAgentNav } from '../agent/agent.logic'
+import { agentRowForEngagement, turnAgentNav } from '../agent/agent.logic'
 import { useUrlState } from '../../state/url'
 import { useBrowserZone } from '../../state/zone'
 import { ErrorCard } from '../../ui/ErrorCard'
@@ -112,7 +112,9 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
   // ---- the cursor is the URL's `step` (SES-8, SES-9) ----
   const isMessage = url.step !== null && url.step === turnOp
   const stepInList = url.step !== null && bareRows.some((n) => n.id === url.step)
-  const cursorId = isMessage ? null : stepInList ? url.step : (bareRows[0]?.id ?? null) // FALLBACK-OK: SES-9 (no step, or one the list does not show: the first row)
+  // T1161 (AGT-1): an agent opened from the session's Agents section names its engagement in `ag` with no `step`; its row is the cursor.
+  const agRow = isMessage || stepInList ? null : agentRowForEngagement(bareRows.map((n) => n.row), url.ag[0])
+  const cursorId = isMessage ? null : stepInList ? url.step : (agRow?.id ?? bareRows[0]?.id ?? null) // FALLBACK-OK: SES-9 (no step, no opened agent, or one the list does not show: the first row)
   const items: Item[] = useMemo(() => visibleRows(nodes, { ...base, cursor: cursorId }), [nodes, base, cursorId])
   const flat = useMemo(() => flatRows(items), [items])
 
@@ -126,6 +128,13 @@ export function TurnBlade({ width, compact }: { width: number; compact: boolean 
       requestScroll('center') // a finder, a deep link or a legend jump moved the cursor
     }
   }, [url.step, requestScroll])
+  const selfAg = useRef<string | null>(url.ag[0] ?? null)
+  useEffect(() => {
+    if ((url.ag[0] ?? null) !== selfAg.current) {
+      selfAg.current = url.ag[0] ?? null
+      requestScroll('center') // the session's Agents section opened an agent beside this turn: scroll its row into view
+    }
+  }, [url.ag, requestScroll])
   useEffect(() => requestScroll('center'), [turnOp, requestScroll])
 
   // ---- moving the cursor ----

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agent, at, call, gap, tool } from '../turn/testRows'
-import { moveCursor, paging, rowNav, runLinks, selectedRowId, statsFromRows, turnAgentNav } from './agent.logic'
+import { agentRowForEngagement, moveCursor, paging, rowNav, runLinks, selectedRowId, statsFromRows, turnAgentNav } from './agent.logic'
 
 const MULTI = agent('ag', {
   runs: [
@@ -26,6 +26,21 @@ describe('AGT-1: click-to-nav mapping inside an agent blade', () => {
 
   it('an agent row with no run is a broken wire value', () => {
     expect(() => rowNav(agent('ag', { runs: [] }), 0)).toThrow(/no run/)
+  })
+})
+
+describe('T1161: the turn blade cursor for an opened agent', () => {
+  it('finds the agent row whose first run is the engagement', () => {
+    expect(agentRowForEngagement([MULTI], 'e1')).toBe(MULTI)
+  })
+
+  it('matches any run of a multi-run agent row, not only the first', () => {
+    expect(agentRowForEngagement([MULTI], 'e2')).toBe(MULTI)
+  })
+
+  it('returns null for an unknown engagement', () => {
+    expect(agentRowForEngagement([MULTI], 'elsewhere')).toBeNull()
+    expect(agentRowForEngagement([MULTI], undefined)).toBeNull()
   })
 })
 

@@ -29,6 +29,12 @@ export function turnAgentNav(row: AnyRow | undefined): { from: null; engagement:
   return { from: null, engagement, patch: { step: row.id } }
 }
 
+/** T1161 (AGT-1, SES-9): the agent row of an engagement among the turn's rows, matching any run of it; null when no such row is loaded. */
+export function agentRowForEngagement(rows: readonly AnyRow[], engagement: string | undefined): AnyRow | null {
+  if (engagement === undefined) return null
+  return rows.find((r) => r.type === 'agent' && r.runs.some((run) => run.engagement === engagement)) ?? null
+}
+
 /** AGT-1: the next agent in `ag` selects its agent row; otherwise, with the detail open, `step` selects its row. */
 export function selectedRowId(
   rows: readonly AnyRow[],
