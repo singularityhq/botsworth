@@ -16,8 +16,8 @@ GUARANTEES:
 - Each transcript counts the record types it owns (not `Line.copy`) outside
   `records.HANDLED` and `records.IGNORED` in `unhandled`, which the adapter sums into
   `Bundle.unhandled` for the ingest report (D60).
-EXPECTS: `agents` are `subagents/agent-<id>.jsonl` paths with an optional
-  sibling `agent-<id>.meta.json`.
+EXPECTS: `agents` are `subagents/agent-<id>.jsonl` or `agent-<id>.jsonl.gz` paths with an optional
+  sibling `agent-<id>.meta.json` (`meta_path` gives its name for either; D62).
 FAILURE BEHAVIOR: unreadable transcript file -> OSError (the bundle fails).
 DOES NOT: own calls across bundles (the store's ownership does, by occ_key);
   build ops.
@@ -33,6 +33,7 @@ from typing import Any
 
 from botsworth.adapters.claude import records
 from botsworth.adapters.claude.records import Line
+from botsworth.sourcefile import open_source, plain_name
 
 
 @dataclass(slots=True)
@@ -62,12 +63,17 @@ class Transcript:
 
 
 def agent_id(path: Path) -> str:
-    return path.name.removeprefix("agent-").removesuffix(".jsonl")
+    return plain_name(path.name).removeprefix("agent-").removesuffix(".jsonl")
+
+
+def meta_path(transcript: Path) -> Path:
+    """`agent-<id>.meta.json` beside `agent-<id>.jsonl` or `agent-<id>.jsonl.gz`."""
+    return transcript.with_name(plain_name(transcript.name).removesuffix(".jsonl") + ".meta.json")
 
 
 def first_ts(path: Path) -> str:
     """Timestamp text of the first timestamped record (an ordering key only)."""
-    with path.open("rb") as f:
+    with open_source(path) as f:
         for raw in f:
             try:
                 ts = json.loads(raw).get("timestamp")
@@ -79,7 +85,7 @@ def first_ts(path: Path) -> str:
 
 
 def _meta(path: Path) -> tuple[dict[str, Any], Path | None, bool]:
-    mp = path.with_suffix(".meta.json")
+    mp = meta_path(path)
     if not mp.exists():
         return {}, None, False
     try:

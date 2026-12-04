@@ -755,7 +755,7 @@ def test_audit_counts_every_sidecar_kind_and_names_an_unknown_file(tmp_path):
         "-proj/.session-aliases": "project sidecar",
         "-proj/s1/subagents/agent-a.jsonl": "subagent",
         "-proj/s1/subagents/agent-a.meta.json": "agent meta",
-        "-proj/s1/subagents/agent-b.meta.json": "orphan meta: its transcript is the gzip beside it",
+        "-proj/s1/subagents/agent-b.meta.json": "meta of the gzip transcript beside it",
         "-proj/s1/subagents/agent-gone.meta.json": "orphan meta: no transcript beside it",
         "-proj/s1/subagents/agent-a.forked-skill.json": "forked skill",
         "-proj/s1/subagents/agent-a.forked-skill.marker.json": "forked skill",
@@ -777,7 +777,7 @@ def test_audit_counts_every_sidecar_kind_and_names_an_unknown_file(tmp_path):
         p.write_text("")
     audit = get("claude_code").audit(root)
     assert audit.skipped == {
-        "ARCHIVED_TRANSCRIPT": 2,
+        "SHADOWED_TRANSCRIPT": 1,
         "TOOL_RESULT_SPILL": 2,
         "TITLE_SIDECAR": 1,
         "CCR_TIP": 1,
@@ -785,9 +785,9 @@ def test_audit_counts_every_sidecar_kind_and_names_an_unknown_file(tmp_path):
         "WORKFLOW_SIDECAR": 3,
         "FORKED_SKILL_SIDECAR": 2,
         "PROJECT_SIDECAR": 2,
-        "ORPHAN_AGENT_META": 2,
+        "ORPHAN_AGENT_META": 1,
     }
     assert audit.unknown == ("-proj/s1/notes.json", "stray.txt")
     (ref,) = list(discover(root))
-    # a meta and an archive are not members
-    assert [p.name for p in ref.files] == ["s1.jsonl", "agent-a.jsonl"]
+    # a meta and a gzip copy shadowed by its plain twin are not members; a gzip with no twin is
+    assert [p.name for p in ref.files] == ["s1.jsonl", "agent-a.jsonl", "agent-b.jsonl.gz"]

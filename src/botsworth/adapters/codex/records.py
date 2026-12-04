@@ -26,6 +26,7 @@ GUARANTEES:
   the usage source of such a file is `token_usage_record`, and the two streams differ by
   +0.14% input tokens in aggregate (T1152 facts).
 EXPECTS: usage objects shaped like `token_count.info.*_token_usage`.
+- `read_lines(path)` also reads a `.jsonl.zst` rollout (D62); its lines are those of the decompressed text.
 FAILURE BEHAVIOR: none here; malformed lines are counted by the caller.
 DOES NOT: price; build ops.
 """
@@ -37,6 +38,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from botsworth.sourcefile import read_source
 
 FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
 
@@ -117,6 +120,8 @@ IGNORED: dict[str, str] = {
     # response_item payloads
     "response_item/additional_tools": "tool schemas injected once per file (3 definitions); no usage, cost, "
     "time or turn",
+    "response_item/compaction": "an encrypted blob; no usage, cost, time or turn boundary",
+    "response_item/configuration_update": "reasoning effort only; no usage, cost, time or turn boundary",
     "response_item/ghost_snapshot": "compaction ghost snapshot; no usage, cost or turn boundary",
     "response_item/agent_message": "inter-agent mail delivered as an item; the say step comes from "
     "event_msg/agent_message",
@@ -149,7 +154,7 @@ def ms(ts: str | None) -> int | None:
 
 
 def read_lines(path: Path) -> tuple[list[bytes], bool]:
-    lines = path.read_bytes().split(b"\n")
+    lines = read_source(path).split(b"\n")
     partial = lines.pop() != b""  # the last element is b"" iff the file ends with a newline
     return lines, partial
 

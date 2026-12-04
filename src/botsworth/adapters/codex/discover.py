@@ -2,13 +2,15 @@
 
 GUARANTEES:
 - `scan(root)` classifies every file under the Codex home's rollout trees `root/sessions/**` and
-  `root/archived_sessions/` into exactly one `FileKind`, in this order: a name ending `.jsonl`
+  `root/archived_sessions/` into exactly one `FileKind`, in this order: a name ending `.jsonl` or
+  `.jsonl.zst` (zstd-compressed, read like its plain twin: D62)
   whose first record is a v0 rollout (no `type`/`payload`) -> V0_ROLLOUT (counted, never parsed:
   no timestamps and no token events); one whose first record is not a `session_meta` with a dict
   `payload` carrying a str `id`, or cannot be read or parsed -> UNPARSEABLE_ROLLOUT (counted); one
-  whose thread id an earlier file in sorted path order already holds -> SHADOWED_ROLLOUT (counted);
-  else ROLLOUT (a bundle file, read). Any other file under those trees -> UNKNOWN and is named,
-  never opened.
+  whose thread id an earlier file in sorted path order already holds -> SHADOWED_ROLLOUT (counted),
+  except that a plain `.jsonl` replaces a held `.jsonl.zst` copy of the thread, since the plain file
+  can still be growing (D62); else ROLLOUT (a bundle file, read). Any other file under those trees ->
+  UNKNOWN and is named, never opened.
   `root/session_index.jsonl` -> SESSION_INDEX (counted; `build` reads names from it, it is not a
   bundle file). The rest of the Codex home (config, credentials, sqlite state, skills, logs)
   holds no rollout and is not scanned.
@@ -24,8 +26,8 @@ GUARANTEES:
 - `discover(root)` yields `scan(root).refs`; it and `audit(root)` (the adapter) share this one
   classifier, so discovery and the ingest report cannot disagree on a file.
 EXPECTS: the Codex home layout (`CODEX_HOME`, default `~/.codex`).
-FAILURE BEHAVIOR: a first record that cannot be read, parsed or is not a rollout header counts
-  as UNPARSEABLE_ROLLOUT (reported, never fatal).
+FAILURE BEHAVIOR: a first record that cannot be read (a corrupt `.zst` file is an `OSError`),
+  parsed or is not a rollout header counts as UNPARSEABLE_ROLLOUT (reported, never fatal).
 DOES NOT: parse beyond the first line; read `state_5.sqlite` (session_meta
   carries every spawn edge it lists: 159/159 on 2026-10-12).
 """
@@ -42,6 +44,7 @@ from typing import Any
 
 from botsworth.adapters import BundleRef
 from botsworth.adapters.codex import records
+from botsworth.sourcefile import open_source
 
 PROVIDER = "codex"
 
@@ -80,9 +83,13 @@ def rollout_files(root: Path) -> list[Path]:
     return sessions + archived
 
 
+def _is_compressed_rollout(path: Path) -> bool:
+    return path.name.endswith(".jsonl.zst")
+
+
 def first_record(path: Path) -> dict[str, Any] | None:
     try:
-        with path.open("rb") as f:
+        with open_source(path) as f:
             line = f.readline()
     except OSError:
         return None  # FALLBACK-OK: §9 unreadable file -> UNPARSEABLE_ROLLOUT in audit, never fatal
@@ -137,7 +144,7 @@ def scan(root: Path) -> Scan:
     if (root / "session_index.jsonl").is_file():
         out.skipped[FileKind.SESSION_INDEX] += 1
     for path in rollout_files(root):
-        if path.suffix != ".jsonl":
+        if path.suffix != ".jsonl" and not _is_compressed_rollout(path):
             out.unknown.append(path)
             continue
         rec = first_record(path)
@@ -155,7 +162,11 @@ def scan(root: Path) -> Scan:
             out.skipped[FileKind.UNPARSEABLE_ROLLOUT] += 1
             continue
         t = thread_of(payload, path)
-        if t.sid in threads:
+        held = threads.get(t.sid)
+        if held is not None:
+            # the plain file wins over a compressed copy: it can still be growing (D62)
+            if _is_compressed_rollout(held.path) and not _is_compressed_rollout(path):
+                threads[t.sid] = t
             out.skipped[FileKind.SHADOWED_ROLLOUT] += 1
             continue
         threads[t.sid] = t

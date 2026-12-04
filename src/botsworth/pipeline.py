@@ -10,7 +10,10 @@ GUARANTEES:
   files plus paths `source_files` holds for `<provider>/<bundle_id>`; relative
   ones are under the provider root)
   is new, gone, or its `(size, mtime_ns, sha_first_4k)` differs from
-  `source_files`. Unchanged bundles are not built.
+  `source_files`. Unchanged bundles are not built. For a compressed file (`.jsonl.gz`, `.jsonl.zst`)
+  size and hash are those of the compressed bytes, as the adapters record them (D62), so a stat never
+  decompresses. A session whose file is replaced by its compressed copy keeps its bundle id: the new
+  path joins the bundle, and the old path's row becomes `source_missing`.
 - A rebuilt bundle goes from the adapter straight to `store.ingest.ingest`, one bundle at a time; no file
   is written beside the store (D52). `BundleRejected` or any adapter exception rejects that bundle (reason
   reported); the run continues. After the run the data folder holds the store file only (plus SQLite's

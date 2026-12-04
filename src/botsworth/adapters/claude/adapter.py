@@ -2,7 +2,7 @@
 
 GUARANTEES:
 - `ADAPTER.discover(root)` yields one `BundleRef` per session (discover.py);
-  `ADAPTER.build(ref, pricer)` is pure: it reads only `ref.files` (plus
+  `ADAPTER.build(ref, pricer)` is pure: it reads only `ref.files` (plain or gzip; plus
   sibling `.meta.json` files) and returns a `Bundle` whose records satisfy
   `stream.validate`.
 - One `llm_call` per requestId per transcript, one `tool_call` per tool_use
@@ -25,7 +25,8 @@ GUARANTEES:
 - `scan(root)` = one `discover.scan` pass: `refs` = the bundles, `audit` = discovery's account of
   the files it did not parse; `discover(root)` and `audit(root)` are its two halves. `audit`:
   `skipped` = kind name -> count for every file kind discovery recognised and deliberately did not
-  parse (`ARCHIVED_TRANSCRIPT`, `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`,
+  parse (`SHADOWED_TRANSCRIPT`: a `.jsonl.gz` copy of a transcript whose plain `.jsonl` exists,
+  `TOOL_RESULT_SPILL`, `TITLE_SIDECAR`, `WORKFLOW_SIDECAR`,
   `FORKED_SKILL_SIDECAR`, `PROJECT_SIDECAR`, `CLASSIFIER_LOG`, `CCR_TIP`,
   `ORPHAN_AGENT_META`: an agent meta whose transcript file is gone); `unknown` =
   root-relative posix paths no kind placed (D60). `unreadable` is empty: this discovery opens no
@@ -45,8 +46,10 @@ KNOWN LIMITATIONS: llm_call timing is derived from record gaps; `ttft_ms`
   missing; compound Bash commands are not split (R-outline, deferred);
   cross-bundle copies (resumed sessions)
   repeat their events (events carry no occ_key).
-  A `.jsonl.gz` transcript is counted `ARCHIVED_TRANSCRIPT` and not read: a session
-  whose only copy is compressed is missing from the store until a stage parses it.
+  A `.jsonl.gz` transcript is read like its plain twin (D62); its `source_files` row records the
+  size and the first 4 KiB of the COMPRESSED file, the same bytes `pipeline` stats. When a session
+  file is replaced by its gzip copy, the old path's row becomes `source_missing` and the new
+  path's row joins the same bundle.
   `fork_dropped_lines` are the inherited parent seed of a fork (the parent owns them);
   `engagement_cycle` re-parents an engagement that sits in a cycle (container placement and
   span only); `synthetic_groups_dropped` are `<synthetic>` groups with zero usage.
@@ -122,7 +125,7 @@ def _source_file(path: Path) -> SourceFile:
 
 def build_bundle(ref: BundleRef, pricer: Pricer) -> tuple[Bundle, Counter]:
     lay = discover.layout(ref)
-    files = [p for p in ref.files] + [m for p in lay.agents if (m := p.with_suffix(".meta.json")).exists()]
+    files = [p for p in ref.files] + [m for p in lay.agents if (m := attribution.meta_path(p)).exists()]
     sources = [_source_file(p) for p in files]
     transcripts = attribution.load(lay.main, lay.agents)
     stamps = {

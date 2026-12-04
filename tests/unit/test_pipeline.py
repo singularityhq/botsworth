@@ -567,13 +567,13 @@ def test_claude_skipped_unknown_unhandled_and_malformed_reach_the_report(tmp_pat
     (main.parent / "s" / "tool-results").mkdir(parents=True)
     (main.parent / "s" / "tool-results" / "x.txt").write_text("spill")
     (main.parent / "s" / "custom-title.json").write_text("{}")
-    (main.parent / "stray.jsonl.gz").write_text("")
+    (main.parent / "s.jsonl.gz").write_text("")  # gzip copy of a session whose plain file exists
 
     rep = pipeline.run(["claude_code"], {"claude_code": root}, db=tmp_path / "s.db")["providers"][
         "claude_code"
     ]
     assert rep["skipped"] == {
-        "ARCHIVED_TRANSCRIPT": 1,
+        "SHADOWED_TRANSCRIPT": 1,
         "TOOL_RESULT_SPILL": 1,
         "TITLE_SIDECAR": 1,
     }

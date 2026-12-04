@@ -31,6 +31,9 @@ GUARANTEES:
   A chunk is extended by at most three bytes to the next UTF-8 character boundary (EOF is a boundary),
   so consecutive reads with the next offset equal to `offset + <locator length>` concatenate to the
   exact decoded file text.
+- A pointer into a compressed file (`.jsonl.gz`, `.jsonl.zst`) addresses the DECOMPRESSED text: line
+  numbers and byte offsets count lines and bytes of the decompressed JSONL, exactly as for its plain twin
+  (D62). `resolve_spill` takes the session directory from a `<sid>.jsonl.gz` relpath as from `<sid>.jsonl`.
 EXPECTS: `roots` maps provider -> directory the relpath is relative to
   (`DEFAULT_ROOTS` for the real corpus). `resolve_spill` expects the `part=output` text from the same
   pointer and a Claude pointer whose relpath starts `<proj>/<sid>`.
@@ -55,6 +58,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
+
+from botsworth.sourcefile import COMPRESSED_SUFFIXES, open_source, plain_name, read_source
 
 SCHEME = "src://"
 HASH_LEN = 16
@@ -173,7 +178,7 @@ def _walk(value: Any, path: str) -> Any:
 
 def _read_lines(file: Path, loc: Lines) -> bytes:
     out: list[bytes] = []
-    with file.open("rb") as f:
+    with open_source(file) as f:
         for n, line in enumerate(f, start=1):
             if n >= loc.first:
                 out.append(line)
@@ -183,6 +188,11 @@ def _read_lines(file: Path, loc: Lines) -> bytes:
 
 
 def _read_bytes(file: Path, loc: Bytes) -> bytes:
+    if file.suffix in COMPRESSED_SUFFIXES:
+        data = read_source(file)
+        if len(data) < loc.start + loc.length:
+            raise SourceMissing(f"{file}: byte range {loc} past end of file")
+        return data[loc.start : loc.start + loc.length]
     if file.stat().st_size < loc.start + loc.length:
         raise SourceMissing(f"{file}: byte range {loc} past end of file")
     with file.open("rb") as f:
@@ -195,7 +205,7 @@ def _spill_dir(relpath: str, roots: dict[str, Path]) -> Path:
     if len(parts) < 2 or any(not x or x in (".", "..") for x in parts):
         raise PointerError(f"cannot locate session in {relpath!r}")
     proj, second = parts[:2]
-    sid = second[: -len(".jsonl")] if second.endswith(".jsonl") else second
+    sid = plain_name(second).removesuffix(".jsonl")
     if not sid or sid in (".", ".."):
         raise PointerError(f"cannot locate session in {relpath!r}")
     return Path(roots["claude_code"]) / proj / sid / "tool-results"

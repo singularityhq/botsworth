@@ -23,7 +23,8 @@ GUARANTEES:
   `type/subtype` where the subtype decides (`system/*`, `attachment/*`; `record_key` returns that
   key). `unhandled_key` returns None for both sets and the record type for anything else, which the
   caller counts (never fatal, never guessed).
-EXPECTS: Claude Code JSONL transcripts.
+EXPECTS: Claude Code JSONL transcripts, plain or gzip (`read` opens either through `sourcefile`; line
+  numbers and hashes are those of the decompressed text).
 FAILURE BEHAVIOR: a malformed timestamp string raises ValueError (corrupt
   source, surfaced rather than guessed).
 DOES NOT: attribute records to transcripts (attribution.py) or build ops.
@@ -38,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from botsworth import pointer
+from botsworth.sourcefile import open_source
 
 SYNTHETIC = "<synthetic>"
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -59,6 +61,12 @@ HANDLED = frozenset(
 )
 
 IGNORED: dict[str, str] = {
+    # records seen in compressed transcripts (D62)
+    "agent-setting": "an agent name; no usage, cost, model, requestId or timing",
+    "data-flow-incomplete": "an int code list; no usage, cost, model, requestId or timing",
+    "data-flow-records": "references to response_id and tool_use_id only; no usage, cost or timing",
+    "derived-from": "parent session link (via compact, clear or subprocess); no usage, cost or timing",
+    "history-suppression": "a migration marker whose own `ts` is not a turn time; no usage or cost",
     # request plumbing
     "api-request": "no usage tokens; its timestamp is the call-start candidate for most calls "
     "(calls.py clock rule), never counted as data",
@@ -166,7 +174,7 @@ class Line:
 def read(path: Path) -> tuple[list[Line], int]:
     lines: list[Line] = []
     bad = 0
-    with path.open("rb") as f:
+    with open_source(path) as f:
         for n, raw in enumerate(f, start=1):
             if not raw.strip():
                 continue

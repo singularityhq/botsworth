@@ -38,6 +38,7 @@ from typing import Protocol
 
 from botsworth.model import Bundle
 from botsworth.pricing import Pricer
+from botsworth.sourcefile import open_source
 
 PACKAGES: dict[str, str] = {"claude_code": "claude", "codex": "codex", "omp": "omp"}
 
@@ -90,7 +91,7 @@ PEEK_LINES = 200
 def session_start_ms(ref: BundleRef) -> int | None:
     """Cheap bundle start: first top-level `timestamp` of the main file (see the CONTRACT)."""
     try:
-        with ref.files[0].open("rb") as f:
+        with open_source(ref.files[0]) as f:
             for _, line in zip(range(PEEK_LINES), f, strict=False):
                 try:
                     rec = json.loads(line)

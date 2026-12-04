@@ -37,6 +37,8 @@ GUARANTEES:
   files) and `Bundle.malformed` is provider-root-relative path -> unparsable line count.
   Structural counters (`unpaired_output`, `unpaired_*_end`) stay in `stats` as `structural:<name>`
   and are not record types, so they never enter `unhandled`.
+- A `.jsonl.zst` rollout is read like its plain twin (D62); its `source_files` row records the size
+  and first 4 KiB of the COMPRESSED file, the same bytes `pipeline` stats.
 EXPECTS: a `Pricer` (models.dev snapshot) and a ref from `discover`.
 FAILURE BEHAVIOR: thread cycle or op depth > 32 -> `BundleRejected` (D18);
   unknown record types counted, never fatal.

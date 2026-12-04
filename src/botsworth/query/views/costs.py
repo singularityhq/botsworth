@@ -39,6 +39,7 @@ from typing import Any
 
 from botsworth import pointer
 from botsworth.query import wire
+from botsworth.sourcefile import open_source
 
 # The compaction summary's tokens-per-char (the proven method's constant; an estimate, never
 # in a sum).
@@ -273,7 +274,7 @@ def _summary_chars(src: str, roots: dict[str, Path] | None) -> int | None:
         # FALLBACK-OK: design §9 — the raw log can be gone (source_missing); nothing to price
         return None
     chars = None
-    with file.open("rb") as fh:
+    with open_source(file) as fh:
         for i, raw in enumerate(fh, 1):
             if i <= p.locator.first:
                 continue
