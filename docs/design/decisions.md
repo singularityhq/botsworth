@@ -817,11 +817,11 @@ counts the kinds it does not parse:
 
 | kind | file | why not parsed |
 |---|---|---|
-| `MAIN` | `<proj>/<sid>.jsonl` | parsed: the session's main transcript |
-| `SUBAGENT` | `<proj>/<sid>/subagents/agent-*.jsonl` | parsed: an agent transcript of the bundle |
+| `MAIN` | `<proj>/<sid>.jsonl`, `<proj>/<sid>.jsonl.gz` (D62) | parsed: the session's main transcript |
+| `SUBAGENT` | `<proj>/<sid>/subagents/agent-*.jsonl`, `agent-*.jsonl.gz` (D62) | parsed: an agent transcript of the bundle |
 | `AGENT_META` | `<proj>/<sid>/subagents/agent-*.meta.json` | parsed by `build` (spawn depth, fork flag), not a transcript |
-| `ORPHAN_AGENT_META` | `<proj>/<sid>/subagents/agent-*.meta.json` with no plain `agent-*.jsonl` beside it (none at all, or only an unparsed `.jsonl.gz`) | nothing reads it (`build` is handed transcripts, never the meta's folder), so the count is its only record: 25 files inside the 2026-11-17 window, and 3147 on the root where the gzip archives also leave the meta unread; a meta with its transcript beside it is that transcript's meta and is not counted |
-| `ARCHIVED_TRANSCRIPT` | any `*.jsonl.gz` (main or agent) | **gap, not a decision**: a gzip copy of a whole transcript, and no plain sibling exists on the real root (4253 files). A session whose only copy is compressed is missing from the store; parsing it is a later change |
+| `ORPHAN_AGENT_META` | `<proj>/<sid>/subagents/agent-*.meta.json` with no `agent-*.jsonl` or `agent-*.jsonl.gz` beside it | nothing reads it (`build` is handed transcripts, never the meta's folder), so the count is its only record: 25 files inside the 2026-11-17 window; a meta with its transcript beside it (plain or gzip, since D62) is that transcript's meta and is not counted |
+| `SHADOWED_TRANSCRIPT` | a `*.jsonl.gz` (main or agent) whose plain `*.jsonl` twin exists in the same folder | the plain file is the source (it can still be growing, D62); a gzip file with no plain twin is `MAIN` or `SUBAGENT`, not skipped. This kind replaces `ARCHIVED_TRANSCRIPT`, which counted every gzip file unread |
 | `TOOL_RESULT_SPILL` | `<proj>/<sid>/tool-results/**` | spilled tool output text (`txt`, `pdf`, `jpg`, `json`): D39, the store holds no tool output; tool time and exit code come from `toolUseResult` in the transcript |
 | `TITLE_SIDECAR` | `<proj>/<sid>/custom-title.json` | duplicates the transcript's last `custom-title` record (185 of 185 files); the title comes from that record |
 | `CCR_TIP` | `<proj>/<sid>/ccr-tip.json` | an event id and an update time; no usage, cost or turn boundary |
@@ -837,7 +837,7 @@ Record types are the second closed set (`adapters/claude/records.py`): `HANDLED`
 notable ones: `api-request` is the call-start line for 86.8% of calls under the clock rule but carries no usage;
 `cost-state` is Claude's own total, not a source; `system/turn_duration` is not read because turn time comes from the
 clock rule), and anything else is counted in `unhandled_record_types`. On the 2026-11-17 window (6364 files) the
-observed set is 23 top-level types, 7 `system` subtypes and 42 `attachment` subtypes; all are in one of the two sets.
+observed set is 23 top-level types, 7 `system` subtypes and 42 `attachment` subtypes; all are in one of the two sets. Compressed transcripts (D62) added five more, all `IGNORED`: `agent-setting` (an agent name), `data-flow-incomplete` (an int code list), `data-flow-records` (references to `response_id` and `tool_use_id`), `derived-from` (a parent session link, `via` compact, clear or subprocess) and `history-suppression` (a migration marker whose own `ts` is not a turn time); none carries usage, cost, model, requestId or turn timing.
 
 ### D60 addendum — the Codex kinds and record types (T1152 stage 4b)
 
@@ -848,10 +848,10 @@ under the trees is classified once, in this fixed order:
 
 | kind | file | why not parsed |
 |---|---|---|
-| `ROLLOUT` | a `.jsonl` whose first record is a `session_meta` with a dict payload | parsed: a bundle file (root or child thread) |
+| `ROLLOUT` | a `.jsonl` or `.jsonl.zst` (D62) whose first record is a `session_meta` with a dict payload | parsed: a bundle file (root or child thread) |
 | `V0_ROLLOUT` | a `.jsonl` whose first record has no `type`/`payload` (88 files, all pre-cutoff) | a v0 rollout: no timestamps and no token events, so no turn, time or usage is lost |
 | `UNPARSEABLE_ROLLOUT` | a `.jsonl` whose first record cannot be read or parsed, or is neither a v0 rollout nor a `session_meta` | **reported, not a decision**: no header, so the thread id, parent and spawn edges are unknown; the path count reaches the report and investigating means reading the file by hand |
-| `SHADOWED_ROLLOUT` | a `.jsonl` whose thread id an earlier file in sorted path order already holds (`sessions` before `archived_sessions`) | one thread, two files: the first file in ownership order is the source, and the duplicate is reported rather than merged |
+| `SHADOWED_ROLLOUT` | a `.jsonl` or `.jsonl.zst` whose thread id another file already holds: the earlier file in sorted path order (`sessions` before `archived_sessions`) wins, except that a plain `.jsonl` wins over a `.jsonl.zst` (D62) | one thread, two files: one is the source, and the duplicate is reported rather than merged |
 | `SESSION_INDEX` | `<root>/session_index.jsonl` | a rename index `build` reads for titles (DM-12), not a bundle file |
 | `UNKNOWN` | any other file under the two trees | reported by path, never opened |
 
@@ -863,7 +863,7 @@ reads), `IGNORED` names every other type seen in the window with its reason, key
 repeats `turn_context`'s model in 268 of 268 files; `response_item/additional_tools` is three injected tool schemas
 once per file; `world_state` is a session-state snapshot with no usage, cost or turn boundary), and anything else is
 counted in `unhandled_record_types`. On the 2026-11-17 window (268 files) the observed set is 7 top-level types and
-13 `event_msg`/`response_item` payload types; all are in one of the two sets. `token_count` is `HANDLED` although in
+13 `event_msg`/`response_item` payload types; all are in one of the two sets. Compressed rollouts (D62) added two `response_item` payload types, both `IGNORED`: `compaction` (an encrypted blob) and `configuration_update` (reasoning effort only); neither carries usage, cost, time or a turn boundary. `token_count` is `HANDLED` although in
 a file that carries `token_usage_record` it is deliberately not read: the two streams differ by +0.14% input tokens
 in aggregate, and `token_usage_record` is the source. Structural anomalies that are not record types
 (`unpaired_output`, `unpaired_*_end`) stay in adapter stats and do not enter the report.
@@ -884,3 +884,20 @@ an `eval` call ends). The T1152 redesign removes every guess from linking:
   stays so stores written before the change still load.
 Rejected: keeping the time heuristic (15% of real links, unverifiable), and picking one of several matching `eval`
 calls (a wrong cause moves cost to the wrong agent).
+
+## D62 — Compressed transcripts are read; the plain file wins (owner via master control, 2026-12-04, T1213)
+Claude Code gzips older transcripts to `<sid>.jsonl.gz` and `subagents/agent-*.jsonl.gz`; Codex zstd-compresses rollouts
+to `rollout-*.jsonl.zst` in `sessions/**` and `archived_sessions/`. Inside, each file is the JSONL of its plain twin.
+- Both formats are discovered and parsed like the plain file: same bundle id, session id, ops, steps, events, tokens
+  and cost. One helper (`botsworth/sourcefile.py`) opens a provider file by suffix (`.gz` with stdlib `gzip`, `.zst`
+  with the `zstandard` package) and every reader of provider text goes through it. A `src://` line or byte offset
+  into a compressed file counts the decompressed text.
+- `source_files` keeps size and `sha_first_4k` of the file as stored (the compressed bytes), so a stat never
+  decompresses; no schema change, no `PARSER_VERSION` change.
+- When a session exists both plain and compressed in one folder, it is stored once from the plain file (it can still
+  be growing); the compressed copy is `SHADOWED_TRANSCRIPT` (Claude) or `SHADOWED_ROLLOUT` (Codex). A plain Codex
+  rollout wins over a `.zst` copy in any directory; otherwise the earlier path wins as before.
+- A session stored from `x.jsonl` whose file is replaced by `x.jsonl.gz` keeps its bundle id: the next ingest rebuilds
+  that one session, and the old path's row becomes `source_missing` like any vanished path.
+Rejected: keeping `ARCHIVED_TRANSCRIPT` as a skipped kind (763 sessions in the window were missing from the store), and
+hashing decompressed bytes for `source_files` (every ingest would decompress every compressed file to detect change).
