@@ -66,6 +66,13 @@ IGNORED: dict[str, str] = {
     "data-flow-incomplete": "an int code list; no usage, cost, model, requestId or timing",
     "data-flow-records": "references to response_id and tool_use_id only; no usage, cost or timing",
     "derived-from": "parent session link (via compact, clear or subprocess); no usage, cost or timing",
+    "attachment/already_read_file": "file-content attachment like attachment/file; no usage, cost or "
+    "turn boundary",
+    "attachment/max_turns_reached": "a stop signal (maxTurns, turnCount, exitCommitted); no usage, "
+    "cost or time of its own",
+    "dev-mods": "folder and session id only; no timestamp, usage or cost",
+    "system/model_refusal_no_fallback": "refusal warning; its requestId and model are on the assistant "
+    "record and the synthetic api_error record that follow, so only the refusal category is dropped",
     "history-suppression": "a migration marker whose own `ts` is not a turn time; no usage or cost",
     # request plumbing
     "api-request": "no usage tokens; its timestamp is the call-start candidate for most calls "
